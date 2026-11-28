@@ -5,8 +5,7 @@ import { readAppearance, saveAppearance } from '../shared/api/supervisorAppearan
 import { fetchSupervisorNotifications } from '../shared/api/supervisorAccount';
 import type { SupervisorNotification } from '../entities/user/supervisorAccount';
 import { LoginPage } from '../pages/login/LoginPage';
-import { TopicsCatalogPage } from '../pages/catalog/TopicsCatalogPage';
-import { MyWorkPage } from '../pages/my-work/MyWorkPage';
+import { StudentApp } from '../pages/student/StudentApp';
 import { SupervisorDashboardPage } from '../pages/supervisor/SupervisorDashboardPage';
 import { SupervisorStudentsPage } from '../pages/supervisor/SupervisorStudentsPage';
 import { SupervisorTopicsPage } from '../pages/supervisor/SupervisorTopicsPage';
@@ -19,7 +18,6 @@ import {
 import { ZavkaDashboardPage } from '../pages/zavkaf/ZavkaDashboardPage';
 import { ZavkaSupervisorsPage } from '../pages/zavkaf/ZavkaSupervisorsPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
-import { applyForTopic } from '../shared/api/topics';
 import { Layout } from '../widgets/Layout/Layout';
 
 export const App = () => {
@@ -34,7 +32,6 @@ export const App = () => {
   const [isBootstrapping, setIsBootstrapping] = useState(
     () => Boolean(localStorage.getItem('access_token')),
   );
-  const [appliedTopicId, setAppliedTopicId] = useState<number | null>(null);
   const userRole = profile?.role;
 
   useEffect(() => {
@@ -107,22 +104,12 @@ export const App = () => {
     setStudentOrigin(null);
   };
 
-  const handleApply = async (id: number) => {
-    try {
-      await applyForTopic(id);
-      setAppliedTopicId(id);
-    } catch (error) {
-      alert(error instanceof Error ? error.message : 'Не удалось подать заявку');
-    }
-  };
-
   const handleLogout = () => {
     clearSession();
     setProfile(null);
     setNotifications([]);
     setNotificationError('');
     setCurrentPage('login');
-    setAppliedTopicId(null);
     setStudentId(null);
     setStudentOrigin(null);
     setTopicId(null);
@@ -131,6 +118,18 @@ export const App = () => {
   if (isBootstrapping) return <div className="loading-screen">Загрузка...</div>;
   if (currentPage === 'login' || !profile) {
     return <LoginPage onLoginSuccess={handleLogin} />;
+  }
+
+  if (userRole === 'student') {
+    return (
+      <StudentApp
+        page={currentPage}
+        navigate={setCurrentPage}
+        appearance={appearance}
+        onAppearance={setAppearance}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   const userName = [profile.last_name, profile.first_name].filter(Boolean).join(' ');
@@ -150,11 +149,6 @@ export const App = () => {
       userName={userName}
       onLogout={handleLogout}
     >
-      {userRole === 'student' && currentPage === 'catalog' && (
-        <TopicsCatalogPage appliedTopicId={appliedTopicId} onApply={handleApply} />
-      )}
-      {userRole === 'student' && currentPage === 'my-work' && <MyWorkPage />}
-
       {userRole === 'nauchruk' && (
         <>
           {(['dashboard', 'applications', 'students', 'reports', 'notifications', 'help', 'settings'] as const).map((page) => {
@@ -226,7 +220,7 @@ export const App = () => {
         <div>Отчёты (в разработке)</div>
       )}
 
-      {userRole !== 'nauchruk' && currentPage === 'settings' && (
+      {userRole === 'admin' && currentPage === 'settings' && (
         <SettingsPage onLogout={handleLogout} />
       )}
     </Layout>
