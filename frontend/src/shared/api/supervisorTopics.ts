@@ -1,3 +1,5 @@
+import { useMocks } from "./mockMode";
+import { apiClient } from "./client";
 import { fetchSupervisorDashboard } from "./supervisorDashboard";
 import { toTopicCreateRequest } from "./supervisorContracts";
 import {
@@ -16,6 +18,7 @@ export async function fetchTopicDirectories(): Promise<TopicDirectories> {
 }
 let topics = structuredClone(MOCK_SUPERVISOR_TOPICS);
 export async function fetchSupervisorTopics(): Promise<SupervisorTopic[]> {
+  if (useMocks) return apiClient<SupervisorTopic[]>("/mock/supervisor/topics");
   const { students } = await fetchSupervisorDashboard();
   return structuredClone(
     topics.map((t) => ({
@@ -28,6 +31,7 @@ export async function createSupervisorTopic(
   input: CreateSupervisorTopic,
   files: File[],
 ): Promise<SupervisorTopic> {
+  if (useMocks) return apiClient<SupervisorTopic>("/mock/supervisor/topics", { method: "POST", body: JSON.stringify({ ...input, fileNames: files.map(f => f.name) }) });
   const { title, description } = toTopicCreateRequest(input);
   if (
     !periods.some((p) => p.id === input.period_id) ||

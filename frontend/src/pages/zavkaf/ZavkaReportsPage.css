@@ -1,0 +1,150 @@
+.zr-tabs {
+  display: inline-flex;
+  border: 1px solid var(--zd-border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 2em;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.zr-tabs button {
+  border: 0;
+  border-right: 1px solid var(--zd-border);
+  background: var(--zd-card);
+  color: var(--zd-muted);
+  padding: 0.8em 1.5em;
+  font: inherit;
+  cursor: pointer;
+}
+.zr-tabs button:last-child {
+  border-right: 0;
+}
+.zr-tabs button[aria-pressed="true"],
+.zr .zr-active {
+  background: var(--zd-blue);
+  color: white;
+}
+.zr-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 1em;
+  flex-wrap: wrap;
+  margin-bottom: 2em;
+}
+.zr-filters label {
+  display: grid;
+  gap: 0.6em;
+  flex: 1;
+  min-width: 130px;
+  color: var(--zd-muted);
+  font-size: 0.9em;
+}
+.zr-filters select {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--zd-border);
+  border-radius: 8px;
+  padding: 0.65em;
+  color: var(--zd-text);
+  background: var(--zd-card);
+  font: inherit;
+}
+.zr-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 42px;
+  border: 1px solid var(--zd-blue);
+  border-radius: 8px;
+  background: var(--zd-blue);
+  color: white;
+  padding: 0.65em 1em;
+  font: inherit;
+  cursor: pointer;
+}
+.zr .zd-panel {
+  overflow: hidden;
+}
+.zr .zr-table th {
+  width: auto;
+  padding: 1.2em 1.4em;
+}
+.zr .zr-table td {
+  padding: 1.35em 1.4em;
+}
+.zr .zr-students th:nth-child(4) {
+  width: 27%;
+}
+.zr .zr-students th:nth-child(1) {
+  width: 20%;
+}
+.zr .zr-supervisors th:first-child {
+  width: 24%;
+}
+.zr .zr-load th:first-child {
+  width: 20%;
+}
+.zr .zr-table th button,
+.zr-link {
+  border: 0;
+  background: transparent;
+  color: var(--zd-blue);
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.zr .zr-table th button {
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.zr-link:hover {
+  text-decoration: underline;
+}
+.zr .zr-table td small {
+  display: block;
+  color: var(--zd-muted);
+  margin-top: 0.25em;
+}
+.zr-blue {
+  background: var(--zd-selected);
+  color: var(--zd-blue);
+}
+.zr-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1em;
+  padding: 1.5em;
+  border-top: 1px solid var(--zd-border);
+  color: var(--zd-muted);
+  flex-wrap: wrap;
+}
+.zr-footer > div {
+  display: flex;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+.zr-footer button:disabled {
+  opacity: 0.45;
+}
+.zr .zd-card-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.zr .zd-card p {
+  margin-top: 1em;
+}
+.zr-note {
+  font-size: 0.8em;
+  color: var(--zd-muted);
+  margin-top: 1em;
+}
+.zr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

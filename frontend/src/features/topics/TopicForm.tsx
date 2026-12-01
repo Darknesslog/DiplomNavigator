@@ -1,4 +1,4 @@
-import type { TopicCatalog } from './useTopics'
+import type { TopicCatalog } from "./useTopics";
 
 export function TopicForm({ catalog }: { catalog: TopicCatalog }) {
   const {
@@ -13,12 +13,12 @@ export function TopicForm({ catalog }: { catalog: TopicCatalog }) {
     setNewPlaces,
     formError,
     addTopic,
-  } = catalog
+  } = catalog;
   return (
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) setShowTopicForm(false)
+        if (event.target === event.currentTarget) setShowTopicForm(false);
       }}
     >
       <section
@@ -44,7 +44,9 @@ export function TopicForm({ catalog }: { catalog: TopicCatalog }) {
 
         <form onSubmit={addTopic}>
           <label className="form-field">
-            <span>Название темы <b>*</b></span>
+            <span>
+              Название темы <b>*</b>
+            </span>
             <input
               autoFocus
               value={newTitle}
@@ -112,5 +114,5 @@ export function TopicForm({ catalog }: { catalog: TopicCatalog }) {
         </form>
       </section>
     </div>
-  )
+  );
 }

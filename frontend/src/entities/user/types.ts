@@ -1,5 +1,5 @@
 // src/entities/user/types.ts
-export type UserRole = 'student' | 'nauchruk' | 'zavkaf' | 'admin';
+export type UserRole = "student" | "nauchruk" | "zavkaf" | "admin";
 
 export interface UserProfile {
   id: number;

@@ -1,5 +1,6 @@
 // src/entities/application/types.ts
-export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'expired';
+export type ApplicationStatus =
+  "pending" | "approved" | "rejected" | "withdrawn" | "expired";
 
 export interface Application {
   id: number;

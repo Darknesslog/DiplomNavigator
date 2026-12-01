@@ -1240,3 +1240,12 @@
 .sup-shell .sx-search-empty p {
   margin: 0.4em 0 0;
 }
+
+/* Department follows the same content surface as the student cabinet. */
+.sup-shell.department-shell:not([data-theme="dark"]) .sup-main,
+.sup-shell.department-shell:not([data-theme="dark"]) .sup-content {
+  background: var(--sx-card);
+}
+.sup-shell.department-shell[data-theme="dark"] .sup-content {
+  background: var(--sx-bg);
+}

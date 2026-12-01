@@ -1,0 +1,460 @@
+.za-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1em;
+  margin-bottom: 2em;
+}
+.za-filters label,
+.za-details label {
+  display: grid;
+  gap: 0.65em;
+  color: var(--zd-muted);
+  font-size: 0.9em;
+  font-weight: 500;
+}
+.za-filters label:first-child {
+  flex: 2 1 240px;
+}
+.za-filters label {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.za input,
+.za select,
+.za textarea {
+  font: inherit;
+  color: var(--zd-text);
+  background: var(--zd-card);
+  border: 1px solid var(--zd-border);
+  border-radius: 10px;
+  padding: 0.8em;
+  min-width: 0;
+}
+.za-search {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--zd-border);
+  border-radius: 10px;
+  padding-left: 0.8em;
+}
+.za-search input {
+  border: 0;
+  width: 100%;
+}
+.za-dates {
+  display: flex;
+  gap: 0.3em;
+}
+.za-dates input {
+  width: 50%;
+}
+.za-primary,
+.za-danger,
+.za-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.85em 1.2em;
+  font: inherit;
+  font-weight: 600;
+}
+.za-primary {
+  background: var(--sx-action);
+  color: white;
+}
+.za-danger {
+  background: #ef4444;
+  color: white;
+}
+.za-back {
+  background: var(--zd-card);
+  color: var(--zd-muted);
+  border-color: var(--zd-border);
+}
+.za button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.za-sort {
+  justify-content: flex-end;
+}
+.za-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 1.5em;
+  border-top: 1px solid var(--zd-border);
+  color: var(--zd-muted);
+}
+.za-pagination div {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.za-pagination button {
+  border: 0;
+  background: transparent;
+  color: var(--zd-blue);
+  font-weight: 600;
+}
+.za-drawer {
+  display: flex;
+  flex-direction: column;
+}
+.za-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1;
+  align-content: start;
+}
+.za-wide {
+  grid-column: 1 / -1;
+}
+.za-details progress {
+  width: 100%;
+  accent-color: var(--sx-action);
+  margin: 0.8em 0;
+}
+.za-details textarea {
+  min-height: 6em;
+  resize: vertical;
+}
+.za-actions {
+  display: flex;
+  gap: 0.8em;
+  padding: 1.5em;
+}
+.za-actions button {
+  flex: 1;
+}
+.za-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0005;
+}
+.za-confirm {
+  background: var(--zd-card);
+  color: var(--zd-text);
+  padding: 2em;
+  width: min(460px, 95%);
+  text-align: center;
+  border-radius: 0;
+}
+.za-confirm p {
+  margin-top: 1em;
+}
+
+/* Макеты кабинета заведующего кафедрой: только раздел заявок. */
+.za {
+  --zd-soft: #f6f7f9;
+}
+.za .zd-heading {
+  margin-bottom: 2.2em;
+}
+.za .za-filters {
+  display: grid;
+  grid-template-columns: minmax(210px, 2fr) minmax(100px, 0.95fr) minmax(
+      110px,
+      0.95fr
+    ) minmax(230px, 1.5fr) auto;
+  gap: 1em;
+}
+.za .za-filters label {
+  min-width: 0;
+}
+.za .za-filters input,
+.za .za-filters select,
+.za .za-primary {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.za .za-search {
+  background: var(--zd-card);
+  color: #98a2b3;
+}
+.za .za-search input {
+  background: transparent;
+}
+.za .za-dates input {
+  box-sizing: border-box;
+  padding: 0.65em 0.35em;
+  font-size: 0.85em;
+}
+.za .zd-panel {
+  overflow: hidden;
+}
+.za .za-sort {
+  padding: 1em 1.15em;
+  min-height: 66px;
+  box-sizing: border-box;
+}
+.za .za-sort select {
+  margin-left: 0.5em;
+  background: var(--zd-soft);
+}
+.za .zd-table-scroll table {
+  min-width: 960px;
+}
+.za th {
+  color: #98a2b3;
+  padding: 1.3em 1.4em;
+}
+.za th:nth-child(1) {
+  width: 12%;
+}
+.za th:nth-child(2) {
+  width: 7%;
+}
+.za th:nth-child(3) {
+  width: 33%;
+}
+.za th:nth-child(4) {
+  width: 16%;
+}
+.za th:nth-child(5) {
+  width: 10%;
+}
+.za th:nth-child(6) {
+  width: 15%;
+}
+.za th:nth-child(7) {
+  width: 7%;
+}
+.za td {
+  padding: 1.3em 1em;
+  vertical-align: middle;
+}
+.za td:last-child,
+.za th:last-child {
+  text-align: center;
+}
+.za td.zd-name {
+  font-weight: 600;
+}
+.za .zd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  border: 1px solid transparent;
+  width: fit-content;
+  white-space: normal;
+}
+.za .zd-status svg {
+  flex: none;
+}
+.za .zd-status.pending {
+  border-color: #ffedd5;
+}
+.za .zd-status.pending svg {
+  color: #f97316;
+  width: 7px;
+  height: 7px;
+}
+.za .zd-status.approved {
+  border-color: #dcfce7;
+}
+.za .zd-status.rejected {
+  border-color: #fee2e2;
+}
+.za .za-pagination {
+  padding: 1.6em;
+  flex-wrap: wrap;
+}
+.za .za-pagination strong {
+  color: var(--zd-text);
+}
+.za button {
+  cursor: pointer;
+}
+.za button:disabled {
+  cursor: not-allowed;
+}
+.za button:focus-visible,
+.za input:focus-visible,
+.za select:focus-visible,
+.za textarea:focus-visible {
+  outline: 2px solid var(--zd-blue);
+  outline-offset: 2px;
+}
+.za .zd-overlay {
+  background: #0006;
+}
+.za .za-drawer {
+  width: min(520px, 100%);
+  border-radius: 26px 0 0 26px;
+  overflow: hidden;
+  outline: none;
+  box-shadow: -8px 0 30px #0001;
+}
+.za .za-drawer > header {
+  flex: none;
+  padding: 1.6em;
+}
+.za .za-drawer h2 {
+  font-size: 1.55em;
+  margin: 0;
+}
+.za .za-drawer header .zd-icon-button {
+  border: 0;
+  background: transparent;
+}
+.za .za-details {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 1.5em;
+  gap: 1em;
+}
+.za .za-details > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 1.15em;
+  border-radius: 12px;
+}
+.za .za-details small {
+  font-size: 0.68em;
+  font-weight: 700;
+  color: #98a2b3;
+  letter-spacing: 0.045em;
+}
+.za .za-details strong {
+  line-height: 1.5;
+}
+.za .za-details .zd-positive {
+  color: #059669;
+}
+.za .za-details .za-back {
+  border: 0;
+  padding: 0.1em 0 0.6em;
+}
+.za .za-details .za-primary {
+  min-height: 52px;
+}
+.za .za-load-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--zd-muted);
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.za .za-load-label + strong {
+  font-size: 1.3em;
+  margin-top: 0.35em;
+}
+.za .za-details progress {
+  appearance: none;
+  border: 0;
+  height: 10px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #e2e4e8;
+  margin: 0.45em 0;
+}
+.za progress::-webkit-progress-bar {
+  background: #e2e4e8;
+}
+.za progress::-webkit-progress-value {
+  background: #2563eb;
+  border-radius: 20px;
+}
+.za progress::-moz-progress-bar {
+  background: #2563eb;
+  border-radius: 20px;
+}
+.za .za-load-caption {
+  color: #98a2b3;
+  font-size: 0.8em;
+}
+.za .za-details textarea {
+  min-height: 82px;
+}
+.za .za-drawer > .za-actions {
+  flex: none;
+  background: var(--zd-card);
+  padding: 1.5em;
+}
+.za .za-actions button {
+  min-height: 48px;
+}
+.za .za-confirm-overlay {
+  z-index: 1;
+  background: #0005;
+  padding: 16px;
+}
+.za .za-confirm {
+  box-sizing: border-box;
+  width: min(470px, 100%);
+  border-radius: 18px;
+  padding: 28px;
+  box-shadow: 0 16px 48px #0003;
+  outline: none;
+}
+.za .za-warning {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 22px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  color: #ef4444;
+  background: #fee2e2;
+}
+.za .za-confirm h2 {
+  font-size: 1.4em;
+  margin: 0;
+}
+.za .za-confirm p {
+  color: var(--zd-muted);
+  margin: 0.8em 0 1.8em;
+}
+.za .za-confirm .za-actions {
+  padding: 0;
+}
+.za .za-confirm .za-back {
+  color: var(--zd-text);
+}
+.sup-shell[data-theme="dark"] .za {
+  --zd-soft: var(--sx-bg);
+}
+@media (max-width: 1250px) {
+  .za .za-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .za .za-filters > button {
+    justify-self: start;
+  }
+}
+@media (max-width: 650px) {
+  .za .za-filters {
+    grid-template-columns: 1fr;
+  }
+  .za .za-drawer {
+    border-radius: 0;
+  }
+  .za .za-details {
+    padding: 1em;
+  }
+  .za .za-confirm .za-actions {
+    flex-direction: column;
+  }
+}
+
+/* The search field is a single focus target visually, including its icon. */
+.za .za-search:focus-within {
+  outline: 2px solid var(--zd-blue);
+  outline-offset: 2px;
+}
+.za .za-search > svg {
+  flex-shrink: 0;
+}
+.za .za-search > input:focus,
+.za .za-search > input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}

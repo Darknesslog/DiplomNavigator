@@ -1,3 +1,6 @@
+import { changeTopicLifecycle, topicStatusLabels } from "../../shared/api/topicLifecycle";
+import { useMocks } from "../../shared/api/mockMode";
+import { SupervisorTopicsApplicationsPage } from "./SupervisorTopicsApplicationsPage";
 import { SupervisorSearch } from "./SupervisorSearch";
 import { useEffect, useState } from "react";
 import {
@@ -25,7 +28,7 @@ const availability = (t: SupervisorTopic) =>
       ? "Свободна"
       : t.status === "published"
         ? "Занята"
-        : "Недоступна";
+        : topicStatusLabels[t.status];
 function Availability({ topic }: { topic: SupervisorTopic }) {
   return (
     <span
@@ -35,7 +38,31 @@ function Availability({ topic }: { topic: SupervisorTopic }) {
     </span>
   );
 }
-export function SupervisorTopicsPage({
+export function SupervisorTopicsPage(props: {
+  initialTopicId?: number | null;
+  onOpenStudent: (id: number) => void;
+  refreshKey?: boolean;
+}) {
+  const [tab, setTab] = useState<"topics" | "applications">("topics");
+  useEffect(() => {
+    if (props.initialTopicId != null) setTab("topics");
+  }, [props.initialTopicId]);
+  return (
+    <div>
+      <div className="sd sm sm-application-tabs">
+        <button type="button" className={tab === "topics" ? "ss-primary" : "ss-secondary"} aria-pressed={tab === "topics"} onClick={() => setTab("topics")}>
+          Мои темы
+        </button>
+        <button type="button" className={tab === "applications" ? "ss-primary" : "ss-secondary"} aria-pressed={tab === "applications"} onClick={() => setTab("applications")}>
+          Заявки студентов
+        </button>
+      </div>
+      {tab === "topics" ? <SupervisorTopicsContent {...props} /> : <SupervisorTopicsApplicationsPage />}
+    </div>
+  );
+}
+
+function SupervisorTopicsContent({
   initialTopicId = null,
   onOpenStudent,
   refreshKey = true,
@@ -48,6 +75,7 @@ export function SupervisorTopicsPage({
   const [topics, setTopics] = useState<SupervisorTopic[] | null>(null);
   const [students, setStudents] = useState<DashboardStudent[]>([]);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<number | "create" | null>(initialTopicId);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -153,6 +181,14 @@ export function SupervisorTopicsPage({
             </div>
           )}
         </section>
+        {t.reviewReason && <p>Причина возврата: {t.reviewReason}</p>}
+        {useMocks && ["draft", "rejected"].includes(t.status) && <button className="ss-primary" disabled={busy} onClick={async () => {
+          setBusy(true); setError("");
+          try { await changeTopicLifecycle(t.id, "submit"); setTopics(await fetchSupervisorTopics()); }
+          catch (e) { setError(e instanceof Error ? e.message : "Ошибка согласования"); }
+          finally { setBusy(false); }
+        }}>Отправить на согласование</button>}
+        {error && <p role="alert">{error}</p>}
         <h2>Назначенные студенты</h2>
         <section className="sd-panel">
           <DataTable rows={assigned} columns={cols} rowKey={(s) => s.id} />
@@ -229,7 +265,7 @@ export function SupervisorTopicsPage({
           <Filter
             label="Доступность"
             value={available}
-            options={["Свободна", "Занята", "Недоступна", "Черновик"]}
+            options={["Свободна", "Занята", "В архиве", "Черновик", "На согласовании", "На доработке"]}
             onChange={setAvailable}
           />
           <label>

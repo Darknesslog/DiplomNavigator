@@ -1,28 +1,41 @@
 // src/pages/supervisor/SupervisorTopicsApplicationsPage.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from "react";
 import {
   decideApplication,
   fetchSupervisorApplications,
-} from '../../shared/api/applications';
-import type { Application } from '../../entities/application/types';
-import './SupervisorTopicsApplicationsPage.css';
+} from "../../shared/api/applications";
+import type { Application } from "../../entities/application/types";
+import "./SupervisorTopicsApplicationsPage.css";
 
 export const SupervisorTopicsApplicationsPage: React.FC = () => {
   const [apps, setApps] = useState<Application[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetchSupervisorApplications()
       .then(setApps)
+      .catch(() => setError("Не удалось загрузить заявки"))
       .finally(() => setIsLoading(false));
   }, []);
 
-  const handleDecision = async (id: number, status: 'approved' | 'rejected') => {
+  const handleDecision = async (
+    id: number,
+    status: "approved" | "rejected",
+  ) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
     try {
-      await decideApplication(id, status === 'approved');
-      setApps((prev) => prev.map((app) => (app.id === id ? { ...app, status } : app)));
+      await decideApplication(id, status === "approved");
+      setApps(await fetchSupervisorApplications());
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Не удалось принять решение');
+      setError(
+        error instanceof Error ? error.message : "Не удалось принять решение",
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -36,6 +49,8 @@ export const SupervisorTopicsApplicationsPage: React.FC = () => {
         <h1 className="supervisor-title">Заявки студентов</h1>
       </div>
 
+      {error && <p role="alert">{error}</p>}
+      {!error && apps.length === 0 && <p>Заявок пока нет.</p>}
       <div className="applications-list">
         {apps.map((app) => (
           <div key={app.id} className="application-card">
@@ -63,6 +78,8 @@ export const SupervisorTopicsApplicationsPage: React.FC = () => {
                   Отклонено
                 </span>
               )}
+              {app.status === "expired" && <span className="progress-pill">Неактуальна</span>}
+              {app.status === "withdrawn" && <span className="progress-pill">Отозвана</span>}
             </div>
 
             <div className="app-topic">{app.topic_title}</div>
@@ -71,12 +88,14 @@ export const SupervisorTopicsApplicationsPage: React.FC = () => {
               <div className="app-actions">
                 <button
                   className="btn-approve"
+                  disabled={busy}
                   onClick={() => handleDecision(app.id, "approved")}
                 >
                   ✓ Одобрить
                 </button>
                 <button
                   className="btn-reject"
+                  disabled={busy}
                   onClick={() => handleDecision(app.id, "rejected")}
                 >
                   Отклонить

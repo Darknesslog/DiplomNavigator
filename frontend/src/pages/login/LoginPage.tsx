@@ -1,22 +1,22 @@
 // src/pages/login/LoginPage.tsx
-import React, { useState } from 'react';
-import { getMe, login, saveToken } from '../../shared/api/auth';
-import type { UserProfile } from '../../shared/api/auth';
-import './LoginPage.css';
+import React, { useState } from "react";
+import { getMe, login, saveToken } from "../../shared/api/auth";
+import type { UserProfile } from "../../shared/api/auth";
+import "./LoginPage.css";
 
 interface LoginPageProps {
   onLoginSuccess: (profile: UserProfile) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError("");
     setIsLoading(true);
 
     try {
@@ -25,7 +25,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const profile = await getMe();
       onLoginSuccess(profile);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Не удалось войти');
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Не удалось войти",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -74,7 +78,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             )}
 
             <button type="submit" className="btn-primary" disabled={isLoading}>
-              {isLoading ? 'Вход...' : 'Войти'}
+              {isLoading ? "Вход..." : "Войти"}
             </button>
           </form>
         </div>

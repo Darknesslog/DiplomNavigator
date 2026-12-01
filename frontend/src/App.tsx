@@ -1,36 +1,34 @@
-import { useState } from 'react'
-import { Bell } from 'lucide-react'
-import { menuItems, works } from './demo/data'
-import { Dashboard } from './pages/Dashboard'
-import { TopicsPage } from './pages/TopicsPage'
-import { SupervisorCabinet } from './pages/SupervisorCabinet'
-import { WorkloadPage } from './pages/WorkloadPage'
-import { ReportsPage } from './pages/ReportsPage'
-import { useTopics } from './features/topics/useTopics'
-import { TopicForm } from './features/topics/TopicForm'
-import './App.css'
+import { useState } from "react";
+import { Bell } from "lucide-react";
+import { menuItems, works } from "./demo/data";
+import { Dashboard } from "./pages/Dashboard";
+import { TopicsPage } from "./pages/TopicsPage";
+import { SupervisorCabinet } from "./pages/SupervisorCabinet";
+import { WorkloadPage } from "./pages/WorkloadPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { useTopics } from "./features/topics/useTopics";
+import { TopicForm } from "./features/topics/TopicForm";
+import "./App.css";
 
 function App() {
-  const [activePage, setActivePage] = useState('dashboard')
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('Все статусы')
-  const catalog = useTopics()
-  const { topics, showTopicForm } = catalog
+  const [activePage, setActivePage] = useState("dashboard");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Все статусы");
+  const catalog = useTopics();
+  const { topics, showTopicForm } = catalog;
 
-  const currentPage = menuItems.find((item) => item.id === activePage)
+  const currentPage = menuItems.find((item) => item.id === activePage);
 
   const filteredWorks = works.filter((work) => {
-    const matchesSearch =
-      `${work.student} ${work.topic} ${work.supervisor}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
+    const matchesSearch = `${work.student} ${work.topic} ${work.supervisor}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
 
     const matchesStatus =
-      statusFilter === 'Все статусы' || work.status === statusFilter
+      statusFilter === "Все статусы" || work.status === statusFilter;
 
-    return matchesSearch && matchesStatus
-  })
-
+    return matchesSearch && matchesStatus;
+  });
 
   return (
     <div className="app-shell">
@@ -49,12 +47,12 @@ function App() {
           {menuItems.map((item) => (
             <button
               key={item.id}
-              className={`nav-item ${activePage === item.id ? 'active' : ''}`}
+              className={`nav-item ${activePage === item.id ? "active" : ""}`}
               onClick={() => setActivePage(item.id)}
             >
               <span className="nav-icon">{item.icon}</span>
               <span>{item.label}</span>
-              {item.id === 'topics' && (
+              {item.id === "topics" && (
                 <span className="nav-count">{topics.length}</span>
               )}
             </button>
@@ -66,7 +64,9 @@ function App() {
             <div className="semester-label">ТЕКУЩИЙ ПЕРИОД</div>
             <div className="semester-title">2026–2027</div>
             <div className="semester-subtitle">Учебный год</div>
-            <div className="semester-progress"><span /></div>
+            <div className="semester-progress">
+              <span />
+            </div>
             <div className="semester-foot">
               <span>Осенний семестр</span>
               <span>42%</span>
@@ -75,7 +75,9 @@ function App() {
 
           <button
             className="profile"
-            onClick={() => window.alert('Профиль пользователя — демонстрационный экран')}
+            onClick={() =>
+              window.alert("Профиль пользователя — демонстрационный экран")
+            }
           >
             <div className="avatar profile-avatar">АК</div>
             <div className="profile-info">
@@ -92,14 +94,14 @@ function App() {
           <div className="breadcrumbs">
             <span>Кафедра</span>
             <span className="breadcrumb-divider">/</span>
-            <strong>{currentPage?.label ?? 'Дашборд'}</strong>
+            <strong>{currentPage?.label ?? "Дашборд"}</strong>
           </div>
 
           <div className="topbar-actions">
             <button
               className="icon-button notification-button"
               aria-label="Уведомления"
-              onClick={() => window.alert('Новых уведомлений пока нет')}
+              onClick={() => window.alert("Новых уведомлений пока нет")}
             >
               <Bell size={18} />
               <span className="notification-dot" />
@@ -107,7 +109,7 @@ function App() {
           </div>
         </header>
 
-        {activePage === 'dashboard' && (
+        {activePage === "dashboard" && (
           <Dashboard
             search={search}
             setSearch={setSearch}
@@ -118,27 +120,26 @@ function App() {
           />
         )}
 
-        {activePage === 'topics' && <TopicsPage catalog={catalog} />}
+        {activePage === "topics" && <TopicsPage catalog={catalog} />}
 
-        {activePage === 'supervisor' ? (
+        {activePage === "supervisor" ? (
           <SupervisorCabinet />
-        ) : activePage === 'workload' ? (
+        ) : activePage === "workload" ? (
           <WorkloadPage />
-        ) : activePage === 'reports' ? (
+        ) : activePage === "reports" ? (
           <ReportsPage />
-        ) : activePage !== 'dashboard' && activePage !== 'topics' ? (
+        ) : activePage !== "dashboard" && activePage !== "topics" ? (
           <div className="placeholder-page">
             <div className="placeholder-icon">✦</div>
             <h2>Раздел в разработке</h2>
             <p>Этот экран добавим на следующем этапе.</p>
           </div>
         ) : null}
-
       </main>
 
       {showTopicForm && <TopicForm catalog={catalog} />}
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

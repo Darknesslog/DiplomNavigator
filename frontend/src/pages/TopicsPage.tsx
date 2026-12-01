@@ -1,5 +1,5 @@
-import { StatCard, TopicStatusBadge } from '../components/Display'
-import type { TopicCatalog } from '../features/topics/useTopics'
+import { StatCard, TopicStatusBadge } from "../components/Display";
+import type { TopicCatalog } from "../features/topics/useTopics";
 
 export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
   const {
@@ -17,7 +17,7 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
     directions,
     supervisors,
     filteredTopics,
-  } = catalog
+  } = catalog;
   return (
     <div className="page-content">
       <section className="page-heading">
@@ -31,8 +31,8 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         <button
           className="primary-button"
           onClick={() => {
-            setFormError('')
-            setShowTopicForm(true)
+            setFormError("");
+            setShowTopicForm(true);
           }}
         >
           <span>＋</span> Добавить тему
@@ -50,7 +50,9 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         />
         <StatCard
           label="Открытые темы"
-          value={String(topics.filter((topic) => topic.status === 'Открыта').length)}
+          value={String(
+            topics.filter((topic) => topic.status === "Открыта").length,
+          )}
           detail="Есть свободные места"
           change="Можно выбрать"
           icon="✓"
@@ -58,7 +60,9 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         />
         <StatCard
           label="Частично заняты"
-          value={String(topics.filter((topic) => topic.status === 'Частично занята').length)}
+          value={String(
+            topics.filter((topic) => topic.status === "Частично занята").length,
+          )}
           detail="Остались доступные места"
           change="Проверьте остаток"
           icon="↗"
@@ -66,7 +70,9 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         />
         <StatCard
           label="Занятые темы"
-          value={String(topics.filter((topic) => topic.status === 'Занята').length)}
+          value={String(
+            topics.filter((topic) => topic.status === "Занята").length,
+          )}
           detail="Нет свободных мест"
           change="Набор закрыт"
           icon="—"
@@ -80,7 +86,9 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
             <h2>Каталог тем</h2>
             <p>Ищите, фильтруйте и управляйте доступностью тем.</p>
           </div>
-          <span className="catalog-total">{filteredTopics.length} из {topics.length}</span>
+          <span className="catalog-total">
+            {filteredTopics.length} из {topics.length}
+          </span>
         </div>
 
         <div className="topic-filters">
@@ -96,7 +104,7 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
               <button
                 type="button"
                 className="clear-search"
-                onClick={() => setTopicSearch('')}
+                onClick={() => setTopicSearch("")}
                 aria-label="Очистить поиск"
               >
                 ×
@@ -160,18 +168,26 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
                       <div className="topic-row-icon">▤</div>
                       <div className="topic-title-info">
                         <strong>{topic.title}</strong>
-                        <span>Тема ВКР · #{String(topic.id).padStart(3, '0')}</span>
+                        <span>
+                          Тема ВКР · #{String(topic.id).padStart(3, "0")}
+                        </span>
                       </div>
                     </div>
                   </td>
-                  <td><span className="direction-tag">{topic.direction}</span></td>
+                  <td>
+                    <span className="direction-tag">{topic.direction}</span>
+                  </td>
                   <td className="supervisor-cell">{topic.supervisor}</td>
                   <td>
-                    <span className={`places-count ${topic.places === 0 ? 'no-places' : ''}`}>
+                    <span
+                      className={`places-count ${topic.places === 0 ? "no-places" : ""}`}
+                    >
                       {topic.places}
                     </span>
                   </td>
-                  <td><TopicStatusBadge status={topic.status} /></td>
+                  <td>
+                    <TopicStatusBadge status={topic.status} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -185,14 +201,16 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         </div>
 
         <div className="table-bottom">
-          <span>Демонстрационный каталог. Данные пока не сохраняются на сервере.</span>
+          <span>
+            Демонстрационный каталог. Данные пока не сохраняются на сервере.
+          </span>
           <button
             className="text-button"
             onClick={() => {
-              setTopicSearch('')
-              setDirectionFilter('Все направления')
-              setSupervisorFilter('Все руководители')
-              setTopicStatusFilter('Все статусы')
+              setTopicSearch("");
+              setDirectionFilter("Все направления");
+              setSupervisorFilter("Все руководители");
+              setTopicStatusFilter("Все статусы");
             }}
           >
             Сбросить фильтры
@@ -200,5 +218,5 @@ export function TopicsPage({ catalog }: { catalog: TopicCatalog }) {
         </div>
       </section>
     </div>
-  )
+  );
 }

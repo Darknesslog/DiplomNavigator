@@ -1,34 +1,406 @@
-/* src/pages/zavkaf/ZavkaSupervisorsPage.css */
-.accordion-item {
-  background: var(--color-bg-white);
-  border-radius: 16px;
-  border: 1px solid var(--color-border);
-  margin-bottom: 16px;
+.zs .zs-sort {
+  justify-content: flex-end;
+}
+.zs th:nth-child(1) {
+  width: 30%;
+}
+.zs th:nth-child(2) {
+  width: 20%;
+}
+.zs th:nth-child(3) {
+  width: 15%;
+}
+.zs th:nth-child(4) {
+  width: 18%;
+}
+.zs th:nth-child(5) {
+  width: 9%;
+}
+.zs th:nth-child(6) {
+  width: 8%;
+}
+.zs-link {
+  color: var(--zd-blue);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  padding: 0;
+}
+.zs-load {
+  display: grid;
+  gap: 0.5em;
+}
+.zs progress {
+  width: 100%;
+  height: 0.65em;
+  accent-color: var(--zd-blue);
+  border: 0;
+}
+.zs-nested,
+.zs-card {
+  background: var(--zd-soft);
+  border: 1px solid var(--zd-border);
+  border-radius: 12px;
   overflow: hidden;
 }
-
-.accordion-header {
-  padding: 20px 24px;
+.zs-student-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 2fr);
+  gap: 1em;
+  align-items: center;
+  padding: 1em;
+  border-bottom: 1px solid var(--zd-border);
+}
+.zs-label,
+.zs-card small {
+  text-transform: uppercase;
+  color: var(--zd-muted);
+  font-size: 0.75em;
+  font-weight: 600;
+}
+.zs-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 1.5em;
+  gap: 1em;
+  color: var(--zd-muted);
+}
+.zs-pages,
+.zs-actions {
+  display: flex;
+  gap: 0.5em;
+}
+.zs .zs-active,
+.zs-primary {
+  background: var(--zd-blue);
+  color: white;
+}
+.zs-drawer {
+  display: flex;
+  flex-direction: column;
+}
+.zs-body {
+  padding: 1.5em;
+  display: grid;
+  gap: 1.25em;
+}
+.zs-card {
+  display: grid;
+  gap: 0.8em;
+  padding: 1.25em;
+}
+.zs-card .zs-student-row {
+  padding: 0.65em 0;
+}
+.zs-primary,
+.zs-actions button,
+.zs-step button {
+  border: 1px solid var(--zd-border);
+  border-radius: 10px;
+  padding: 0.85em;
+  font: inherit;
+  font-weight: 600;
+}
+.zs-actions button:not(.zs-primary),
+.zs-step button {
+  background: var(--zd-card);
+  color: var(--zd-text);
+}
+.zs-actions button {
+  flex: 1;
+}
+.zs-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--zd-border);
+  border-radius: 10px;
+}
+.zs-limit {
+  font-size: 2.5em;
+  color: var(--zd-blue);
+}
+.zs input[type="range"] {
+  width: 100%;
+  accent-color: var(--zd-blue);
+}
+.zs button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.zs-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75em;
+}
+.zs-metrics div {
+  display: grid;
+  gap: 0.5em;
+}
+.zs-metrics strong {
+  font-size: 1.8em;
+}
+.zs-segments {
+  display: flex;
+  gap: 4px;
+}
+.zs-segments span {
+  flex: 1;
+  height: 0.65em;
+  background: var(--zd-border);
+  border-radius: 3px;
+}
+.zs-segments .current {
+  background: var(--zd-blue);
+}
+.zs-segments .done {
+  background: #10b981;
+}
+.zs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1em;
+  font-size: 0.8em;
+  color: var(--zd-muted);
+}
+.zs-legend span:first-child {
+  color: #15803d;
+}
+.zs-legend span:nth-child(2) {
+  color: var(--zd-blue);
+}
+.zs-body {
+  align-content: start;
+}
+.zs-drawer .zd-toolbar {
+  position: sticky;
+  top: 0;
+  background: var(--zd-card);
+  z-index: 1;
+}
+.zs-link {
   cursor: pointer;
 }
-
-.accordion-body {
-  border-top: 1px solid var(--color-border);
-  padding: 16px 24px;
-  background-color: #F8FAFC;
+.zs-link:hover {
+  text-decoration: underline;
 }
 
-.student-row-simple {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr 2fr 1fr;
-  padding: 12px 0;
-  font-size: 14px;
-  border-bottom: 1px solid #E2E8F0;
+/* Layout of the department supervisors mockups; scoped to this page. */
+.zs .zd-heading {
+  margin-bottom: 2.2em;
 }
-
-.student-row-simple:last-child {
-  border-bottom: none;
+.zs .zd-panel {
+  overflow: hidden;
+}
+.zs .zd-toolbar.zs-sort {
+  min-height: 4.5em;
+  padding: 1em 1.25em;
+}
+.zs .zd-table-scroll > table {
+  min-width: 760px;
+}
+.zs .zd-table-scroll > table > thead th {
+  padding: 1em 1.6em;
+}
+.zs .zd-table-scroll > table > tbody > tr > td {
+  padding: 1.35em 1.6em;
+  vertical-align: middle;
+}
+.zs .zd-table-scroll > table > tbody > .zs-expanded-row > td {
+  padding: 0 1.6em;
+}
+.zs .zd-table-scroll > table > tbody > tr > td:first-child > .zs-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.zs .zd-table-scroll > table > tbody > tr > td:last-child {
+  text-align: center;
+}
+.zs .zs-load {
+  max-width: 9em;
+}
+.zs .zs-load strong {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.zs progress {
+  appearance: none;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--zd-border);
+}
+.zs progress::-webkit-progress-bar {
+  background: var(--zd-border);
+  border-radius: 999px;
+}
+.zs progress::-webkit-progress-value {
+  background: var(--zd-blue);
+  border-radius: 999px;
+}
+.zs progress::-moz-progress-bar {
+  background: var(--zd-blue);
+  border-radius: 999px;
+}
+.zs .zs-load progress {
+  height: 0.3em;
+}
+.zs .zd-status {
+  white-space: normal;
+  font-weight: 600;
+}
+.zs .zd-status::before {
+  content: "•";
+  margin-right: 0.55em;
+}
+.zs .zs-nested {
+  box-shadow: inset 0 1px 4px #0000000a;
+}
+.zs .zs-nested .zs-student-row {
+  grid-template-columns: minmax(0, 25fr) minmax(0, 15fr) minmax(0, 60fr);
+  padding: 1.25em 1.6em;
+}
+.zs .zs-nested .zs-label {
+  padding-block: 1em;
+}
+.zs .zs-nested .zs-footer {
+  min-height: 4.8em;
+  padding: 1.2em;
+}
+.zs .zs-nested .zd-expand {
+  font-size: 0.9em;
+  margin: 0;
+}
+.zs .zs-collapse {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  border: 0;
+  background: transparent;
+  color: var(--zd-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.zs .zd-panel > .zs-footer {
+  border-top: 1px solid var(--zd-border);
+}
+.zs .zs-drawer {
+  width: min(520px, 100%);
+  border-radius: 20px 0 0 20px;
+  box-shadow: -8px 0 28px #00000012;
+}
+.zs .zs-drawer .zd-toolbar {
+  padding: 1.5em;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.zs .zs-drawer .zd-toolbar h2 {
+  font-size: 1.5em;
+  line-height: 1.3;
+  margin: 0;
+}
+.zs .zs-drawer .zd-toolbar p {
+  margin: 0.35em 0 0;
+}
+.zs .zs-drawer .zd-toolbar > button {
+  border: 0;
+  flex: none;
+}
+.zs .zs-eyebrow {
+  color: var(--zd-muted);
+  text-transform: uppercase;
+  font-size: 0.7em;
+  font-weight: 600;
+}
+.zs .zs-body {
+  padding: 1.5em;
+  gap: 1.5em;
+}
+.zs .zs-body h3 {
+  font-size: 1em;
+  margin: 0;
+}
+.zs .zs-card {
+  padding: 1.4em;
+  gap: 0.9em;
+}
+.zs .zs-load-total {
+  font-size: 1.9em;
+}
+.zs .zs-student-info {
+  grid-template-columns: minmax(0, 36fr) minmax(0, 64fr);
+  align-items: start;
+  gap: 1.5em 1em;
+}
+.zs .zs-student-info > small {
+  padding-top: 0.3em;
+}
+.zs .zs-student-info > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.zs .zs-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  font-size: 0.85em;
+}
+.zs .zs-stage.zd-name {
+  font-weight: 600;
+}
+.zs .zs-stage.zd-muted {
+  opacity: 0.7;
+}
+.zs .zs-segments {
+  margin: 0.7em 0;
+}
+.zs .zs-segments .current {
+  outline: 2px solid var(--zd-blue);
+  outline-offset: 2px;
+}
+.zs .zs-compact-list {
+  padding: 0;
+  gap: 0;
+}
+.zs .zs-compact-list .zs-student-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1fr);
+  padding: 1em;
+  font-size: 0.85em;
+}
+.zs .zs-compact-list .zs-student-row:last-child {
+  border-bottom: 0;
+}
+.zs .zs-limit-line {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+}
+.zs .zs-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  color: var(--zd-muted);
+}
+.zs .zs-summary > div:last-child {
+  border-top: 1px solid var(--zd-border);
+  padding-top: 1em;
+}
+.zs .zs-summary strong:not(.zd-positive) {
+  color: var(--zd-text);
+}
+.zs .zs-step button {
+  border: 0;
+  min-width: 3em;
+}
+.zs .zs-actions {
+  gap: 1em;
+}
+.zs .zs-primary {
+  cursor: pointer;
 }

@@ -1,23 +1,29 @@
-import { useEffect, useState } from 'react';
-import { clearSession, getMe } from '../shared/api/auth';
-import type { UserProfile } from '../shared/api/auth';
-import { readAppearance, saveAppearance } from '../shared/api/supervisorAppearance';
-import { fetchSupervisorNotifications } from '../shared/api/supervisorAccount';
-import type { SupervisorNotification } from '../entities/user/supervisorAccount';
-import { AppRouter } from './router';
+import { sessionKey } from "../shared/api/mockMode";
+import { useEffect, useState } from "react";
+import { clearSession, getMe } from "../shared/api/auth";
+import type { UserProfile } from "../shared/api/auth";
+import {
+  readAppearance,
+  saveAppearance,
+} from "../shared/api/supervisorAppearance";
+import { fetchSupervisorNotifications } from "../shared/api/supervisorAccount";
+import type { SupervisorNotification } from "../entities/user/supervisorAccount";
+import { AppRouter } from "./router";
 
 export const App = () => {
   const [appearance, setAppearance] = useState(readAppearance);
-  const [notificationError, setNotificationError] = useState('');
-  const [notifications, setNotifications] = useState<SupervisorNotification[]>([]);
+  const [notificationError, setNotificationError] = useState("");
+  const [notifications, setNotifications] = useState<SupervisorNotification[]>(
+    [],
+  );
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isBootstrapping, setIsBootstrapping] = useState(
-    () => Boolean(localStorage.getItem('access_token')),
+  const [isBootstrapping, setIsBootstrapping] = useState(() =>
+    Boolean(localStorage.getItem(sessionKey)),
   );
   const userRole = profile?.role;
 
   useEffect(() => {
-    if (!localStorage.getItem('access_token')) return;
+    if (!localStorage.getItem(sessionKey)) return;
 
     getMe()
       .then(setProfile)
@@ -26,18 +32,18 @@ export const App = () => {
   }, []);
 
   useEffect(() => {
-    if (userRole !== 'nauchruk') return;
+    if (userRole !== "nauchruk") return;
 
     let active = true;
     fetchSupervisorNotifications()
       .then((items) => {
         if (active) {
           setNotifications(items);
-          setNotificationError('');
+          setNotificationError("");
         }
       })
       .catch(() => {
-        if (active) setNotificationError('Не удалось загрузить уведомления');
+        if (active) setNotificationError("Не удалось загрузить уведомления");
       });
 
     return () => {
@@ -57,7 +63,7 @@ export const App = () => {
     clearSession();
     setProfile(null);
     setNotifications([]);
-    setNotificationError('');
+    setNotificationError("");
   };
 
   return (

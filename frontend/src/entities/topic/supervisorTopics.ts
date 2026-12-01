@@ -8,6 +8,7 @@ export interface SupervisorTopic {
   category: string;
   direction: string;
   status: TopicStatus;
+  reviewReason?: string;
   studentIds: number[];
   fileNames: string[];
 }

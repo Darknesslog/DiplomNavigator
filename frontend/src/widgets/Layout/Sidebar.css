@@ -1,0 +1,113 @@
+/* Shared sidebar overrides, scoped to the new shell. */
+.sup-shell.shared-shell {
+  grid-template-columns: calc(
+      var(--sx-sidebar, 240px) * var(--sx-scale, 1)
+    ) minmax(0, 1fr);
+}
+.sup-shell.shared-shell.sup-collapsed {
+  grid-template-columns: calc(68px * var(--sx-scale, 1)) minmax(0, 1fr);
+}
+.sup-shell.shared-shell .shared-sidebar .sup-controls {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px 16px;
+}
+.sup-shell.shared-shell .shared-sidebar .sup-controls button {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+}
+.sup-shell.shared-shell .shared-sidebar .sup-brand strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sup-shell.shared-shell .shared-sidebar nav button {
+  font-size: 0.94em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sup-shell.shared-shell .shared-sidebar nav svg {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+}
+.sup-shell.shared-shell .shared-sidebar nav button {
+  justify-content: flex-start;
+  gap: 0.8em;
+  padding: 0.8em 1em;
+  padding-inline-start: calc(
+    (68px * var(--sx-scale, 1) - 1px - 1.5em) / 2 - 3px
+  );
+}
+.sup-shell.shared-shell.sup-collapsed .shared-sidebar .sup-controls {
+  justify-content: center;
+}
+.sup-shell.shared-shell .shared-sidebar {
+  position: sticky;
+  top: 0;
+  overflow-y: auto;
+}
+@media (max-width: 700px) {
+  .sup-shell.shared-shell:not(.sup-collapsed) {
+    grid-template-columns: calc(68px * var(--sx-scale, 1)) minmax(0, 1fr);
+  }
+  .sup-shell.shared-shell:not(.sup-collapsed) .shared-sidebar {
+    width: min(calc(var(--sx-sidebar, 240px) * var(--sx-scale, 1)), 85vw);
+    z-index: 20;
+    box-shadow: 4px 0 16px #0002;
+  }
+}
+
+.sup-shell.shared-shell .shared-sidebar .sup-brand {
+  display: flex;
+  align-items: center;
+  padding: 24px 10px;
+  gap: 6px;
+  white-space: normal;
+}
+.sup-shell.shared-shell .shared-sidebar .sup-brand strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.sup-shell.shared-shell .shared-sidebar .sidebar-toggle {
+  padding: 0;
+  flex: none;
+  margin-left: auto;
+}
+.sup-shell.shared-shell .shared-sidebar .sidebar-toggle button {
+  width: 30px;
+  min-height: 32px;
+  color: var(--sx-text);
+  background: var(--sx-card);
+  border-color: var(--sx-border);
+}
+.sup-shell.shared-shell .shared-sidebar .sidebar-toggle svg {
+  color: currentColor;
+}
+.sup-shell.shared-shell.sup-collapsed .shared-sidebar .sup-brand {
+  flex-direction: row;
+  justify-content: center;
+  padding: 24px 0;
+  gap: 0;
+}
+.sup-shell.shared-shell.sup-collapsed .shared-sidebar .sup-brand-icon {
+  display: none;
+}
+.sup-shell.shared-shell.sup-collapsed .shared-sidebar nav button {
+  justify-content: flex-start;
+  padding-inline-end: 0;
+  gap: 0;
+}
+.sup-shell.shared-shell.sup-collapsed .shared-sidebar .sidebar-toggle {
+  margin: 0;
+}
+
+.sup-shell.shared-shell .shared-sidebar .sup-brand {
+  min-height: calc(82px * var(--sx-scale, 1));
+}
+.sup-shell.shared-shell .shared-sidebar nav button {
+  min-height: 3.5em;
+  box-sizing: border-box;
+}

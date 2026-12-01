@@ -1,25 +1,66 @@
-import { useState } from 'react'
-import { StatCard } from '../components/Display'
+import { useState } from "react";
+import { StatCard } from "../components/Display";
 
 export function WorkloadPage() {
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState("");
 
   const teachers = [
-    { id: 1, name: 'Иван Петров', department: 'Информационные системы', students: 8, hours: 240, limit: 300 },
-    { id: 2, name: 'Елена Волкова', department: 'Веб-разработка', students: 12, hours: 285, limit: 300 },
-    { id: 3, name: 'Ольга Смирнова', department: 'Анализ данных', students: 6, hours: 150, limit: 240 },
-    { id: 4, name: 'Анна Морозова', department: 'Искусственный интеллект', students: 10, hours: 310, limit: 300 },
-    { id: 5, name: 'Дмитрий Орлов', department: 'Информационные системы', students: 5, hours: 120, limit: 240 },
-  ]
+    {
+      id: 1,
+      name: "Иван Петров",
+      department: "Информационные системы",
+      students: 8,
+      hours: 240,
+      limit: 300,
+    },
+    {
+      id: 2,
+      name: "Елена Волкова",
+      department: "Веб-разработка",
+      students: 12,
+      hours: 285,
+      limit: 300,
+    },
+    {
+      id: 3,
+      name: "Ольга Смирнова",
+      department: "Анализ данных",
+      students: 6,
+      hours: 150,
+      limit: 240,
+    },
+    {
+      id: 4,
+      name: "Анна Морозова",
+      department: "Искусственный интеллект",
+      students: 10,
+      hours: 310,
+      limit: 300,
+    },
+    {
+      id: 5,
+      name: "Дмитрий Орлов",
+      department: "Информационные системы",
+      students: 5,
+      hours: 120,
+      limit: 240,
+    },
+  ];
 
-  const filteredTeachers = teachers.filter((teacher) =>
-    teacher.name.toLowerCase().includes(search.toLowerCase()) ||
-    teacher.department.toLowerCase().includes(search.toLowerCase())
-  )
+  const filteredTeachers = teachers.filter(
+    (teacher) =>
+      teacher.name.toLowerCase().includes(search.toLowerCase()) ||
+      teacher.department.toLowerCase().includes(search.toLowerCase()),
+  );
 
-  const totalStudents = teachers.reduce((sum, teacher) => sum + teacher.students, 0)
-  const totalHours = teachers.reduce((sum, teacher) => sum + teacher.hours, 0)
-  const overloaded = teachers.filter((teacher) => teacher.hours > teacher.limit).length
+  const totalStudents = teachers.reduce(
+    (sum, teacher) => sum + teacher.students,
+    0,
+  );
+  const totalHours = teachers.reduce((sum, teacher) => sum + teacher.hours, 0);
+  const overloaded = teachers.filter(
+    (teacher) => teacher.hours > teacher.limit,
+  ).length;
 
   return (
     <div className="page-content">
@@ -32,10 +73,30 @@ export function WorkloadPage() {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Преподавателей" value={teachers.length} detail="В списке кафедры" icon="users" />
-        <StatCard label="Всего студентов" value={totalStudents} detail="Закреплено за преподавателями" icon="file" />
-        <StatCard label="Общая нагрузка" value={`${totalHours} ч`} detail="Суммарно по кафедре" icon="chart" />
-        <StatCard label="Превышен лимит" value={overloaded} detail="Требуют внимания" icon="check" />
+        <StatCard
+          label="Преподавателей"
+          value={teachers.length}
+          detail="В списке кафедры"
+          icon="users"
+        />
+        <StatCard
+          label="Всего студентов"
+          value={totalStudents}
+          detail="Закреплено за преподавателями"
+          icon="file"
+        />
+        <StatCard
+          label="Общая нагрузка"
+          value={`${totalHours} ч`}
+          detail="Суммарно по кафедре"
+          icon="chart"
+        />
+        <StatCard
+          label="Превышен лимит"
+          value={overloaded}
+          detail="Требуют внимания"
+          icon="check"
+        />
       </div>
 
       <section className="panel workload-panel">
@@ -68,15 +129,19 @@ export function WorkloadPage() {
             </thead>
             <tbody>
               {filteredTeachers.map((teacher) => {
-                const percent = Math.round((teacher.hours / teacher.limit) * 100)
-                const isOverloaded = percent > 100
-                const isHigh = percent >= 85 && !isOverloaded
+                const percent = Math.round(
+                  (teacher.hours / teacher.limit) * 100,
+                );
+                const isOverloaded = percent > 100;
+                const isHigh = percent >= 85 && !isOverloaded;
 
                 return (
                   <tr key={teacher.id}>
                     <td>
                       <div className="teacher-name">{teacher.name}</div>
-                      <div className="teacher-department">{teacher.department}</div>
+                      <div className="teacher-department">
+                        {teacher.department}
+                      </div>
                     </td>
                     <td>{teacher.students}</td>
                     <td>{teacher.hours} ч</td>
@@ -85,7 +150,7 @@ export function WorkloadPage() {
                       <div className="load-cell">
                         <div className="progress-track load-track">
                           <div
-                            className={`progress-fill ${isOverloaded ? 'load-over' : isHigh ? 'load-high' : ''}`}
+                            className={`progress-fill ${isOverloaded ? "load-over" : isHigh ? "load-high" : ""}`}
                             style={{ width: `${Math.min(percent, 100)}%` }}
                           />
                         </div>
@@ -93,12 +158,18 @@ export function WorkloadPage() {
                       </div>
                     </td>
                     <td>
-                      <span className={`load-status ${isOverloaded ? 'overloaded' : isHigh ? 'high' : 'normal'}`}>
-                        {isOverloaded ? 'Превышение' : isHigh ? 'Высокая' : 'В норме'}
+                      <span
+                        className={`load-status ${isOverloaded ? "overloaded" : isHigh ? "high" : "normal"}`}
+                      >
+                        {isOverloaded
+                          ? "Превышение"
+                          : isHigh
+                            ? "Высокая"
+                            : "В норме"}
                       </span>
                     </td>
                   </tr>
-                )
+                );
               })}
             </tbody>
           </table>
@@ -112,5 +183,5 @@ export function WorkloadPage() {
         </div>
       </section>
     </div>
-  )
+  );
 }

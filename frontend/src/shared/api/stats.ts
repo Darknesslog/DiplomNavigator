@@ -1,6 +1,6 @@
 // src/shared/api/stats.ts
-import { apiClient } from './client';
-import type { ZavkaStats, SupervisorStats } from '../mocks/stats';
+import { apiClient } from "./client";
+import type { ZavkaStats, SupervisorStats } from "../mocks/stats";
 
 export const fetchZavkaStats = async (): Promise<ZavkaStats> => {
   const dashboard = await apiClient<{
@@ -8,7 +8,7 @@ export const fetchZavkaStats = async (): Promise<ZavkaStats> => {
     supervisors_count: number;
     active_assignments: number;
     pending_applications: number;
-  }>('/dashboard/head');
+  }>("/dashboard/head");
 
   return {
     totalStudents: dashboard.students_count,
@@ -21,7 +21,7 @@ export const fetchZavkaStats = async (): Promise<ZavkaStats> => {
 export const fetchSupervisorStats = async (): Promise<SupervisorStats> => {
   const dashboard = await apiClient<{
     pending_applications: number;
-  }>('/supervisor/dashboard');
+  }>("/supervisor/dashboard");
 
   return {
     pendingApplications: dashboard.pending_applications,
@@ -41,6 +41,7 @@ export interface SupervisorOverview {
   pending_applications: number;
 }
 
-export const fetchSupervisorOverview = async (): Promise<SupervisorOverview> => {
-  return apiClient<SupervisorOverview>('/supervisor/dashboard');
-};
+export const fetchSupervisorOverview =
+  async (): Promise<SupervisorOverview> => {
+    return apiClient<SupervisorOverview>("/supervisor/dashboard");
+  };
