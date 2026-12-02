@@ -71,10 +71,9 @@ sequenceDiagram
     Actor->>Route: PATCH /reservations/{id}/approve
     Route->>DB: Проверить JWT, пользователя, роль
     Route->>Service: decide_application
-    Note over Service,DB: До решения возможна отдельная фиксация истекших заявок
-    Service->>DB: Заблокировать Student, Application, Topic
-    Service->>Service: Проверить pending и область доступа
-    Service->>DB: Заблокировать и перечитать Teacher
+    Service->>DB: User → Student → Teacher → Period → Topic → группа Application по ID
+    Service->>Service: Проверить область доступа; перечитать status и expires_at
+    Service->>DB: Свежее clock_timestamp после всех блокировок
     Service->>DB: Посчитать active Assignment и проверить лимит
     Service->>DB: Проверить занятость студента и темы
     alt Проверки пройдены
@@ -83,6 +82,9 @@ sequenceDiagram
         Service->>DB: Истории заявки и прогресса, уведомление
         Service->>DB: COMMIT
         Service-->>Actor: 200, результат решения
+    else Pending истекла к финальной проверке
+        Service->>DB: expired, история и уведомление; COMMIT
+        Service-->>Actor: 409; закрепление не создано
     else Нарушение области или бизнес-условий
         Service-->>Actor: 403 / 404 / 409
     else Конфликт целостности при commit
@@ -98,9 +100,11 @@ sequenceDiagram
 блокировки и правила подсчёта.
 
 В одной транзакции решения сохраняются заявка, закрепление, отзыв других резервов,
-их история и уведомление. Предварительная очистка просрочки может коммититься
-отдельно и сохраниться даже при последующем отказе в решении.
-Это показано в диаграмме явно: единой транзакции на весь HTTP-запрос здесь нет.
+их история и уведомление. Глобальной предварительной очистки в решении нет.
+Для просроченной целевой pending фиксируется отдельный результат команды:
+expired, история и уведомление сохраняются до HTTP 409. GET ничего не истекает.
+Отдельный обработчик соблюдает User → Student → Application, не меняя Topic;
+см. [контракт Q3/Q4/Q6](application-transactions.md).
 
 ## Модель данных и границы её чтения
 
