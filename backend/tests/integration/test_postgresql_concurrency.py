@@ -2,9 +2,12 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from pathlib import Path
 from threading import Barrier, Event
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import HTTPException
 from sqlalchemy import event, func, inspect, select, text
 
@@ -222,8 +225,10 @@ def test_conflict_helper_rolls_back_pending_side_effects(sessions):
 
 
 def test_migrated_database_has_expected_partial_indexes(sessions):
+    root = Path(__file__).resolve().parents[3]
+    head = ScriptDirectory.from_config(Config(str(root / "alembic.ini"))).get_current_head()
     with sessions() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "e9a4b5c6d7e8"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == head
         history_columns = inspect(db.get_bind()).get_columns("assignment_progress_history")
         assert next(column for column in history_columns if column["name"] == "id")["identity"]
         definitions = dict(

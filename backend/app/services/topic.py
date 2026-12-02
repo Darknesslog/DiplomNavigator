@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import (
     AcademicPeriod,
+    AcademicProgram,
     Student,
     Teacher,
+    TeacherProgram,
     Topic,
     TopicArchiveReason,
     TopicSource,
@@ -100,6 +102,12 @@ def create_topic(db: Session, data: TopicCreate, actor: User) -> Topic:
         raise HTTPException(status_code=403, detail="Topic is outside your department")
     require_department(db, topic_department_id)
     check_proposing_student(db, data.proposed_by_student_id, topic_department_id)
+    if data.program_code is not None:
+        program = db.get(AcademicProgram, data.program_code)
+        if program is None or program.department_id != topic_department_id:
+            raise HTTPException(status_code=422, detail="Программа не относится к кафедре темы")
+        if db.get(TeacherProgram, (supervisor.id, program.code)) is None:
+            raise HTTPException(status_code=422, detail="Руководитель не ведёт эту программу")
 
     is_published_company_topic = (
         actor.role == UserRole.ZAVKAF and data.source == TopicSource.COMPANY
@@ -112,6 +120,8 @@ def create_topic(db: Session, data: TopicCreate, actor: User) -> Topic:
         created_by_user_id=actor.id,
         title=data.title,
         description=data.description,
+        category=data.category,
+        program_code=data.program_code,
         source=data.source,
         company_name=data.company_name,
         proposed_by_student_id=data.proposed_by_student_id,

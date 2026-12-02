@@ -3,14 +3,14 @@ export interface ZavkaStats {
   totalStudents: number;
   totalSupervisors: number;
   inProgress: number;
-  preDefense: number;
+  pendingApplications: number;
 }
 
 export const MOCK_ZAVKA_STATS: ZavkaStats = {
   totalStudents: 128,
   totalSupervisors: 14,
   inProgress: 84,
-  preDefense: 32,
+  pendingApplications: 32,
 };
 
 export interface SupervisorStats {

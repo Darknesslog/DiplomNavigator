@@ -71,6 +71,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {userRole === 'zavkaf' && (
               <>
                 <button className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => onTabChange('dashboard')}>Главная</button>
+                <button className={`nav-btn ${activeTab === 'applications' ? 'active' : ''}`} onClick={() => onTabChange('applications')}>Заявки</button>
                 <button className={`nav-btn ${activeTab === 'supervisors' ? 'active' : ''}`} onClick={() => onTabChange('supervisors')}>Руководители</button>
                 <button className={`nav-btn ${activeTab === 'reports' ? 'active' : ''}`} onClick={() => onTabChange('reports')}>Отчёты</button>
               </>

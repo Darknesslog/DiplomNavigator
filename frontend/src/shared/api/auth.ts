@@ -1,5 +1,5 @@
 // src/shared/api/auth.ts
-import { apiClient } from './client';
+import { API_BASE_URL, apiClient } from './client';
 
 export interface LoginResponse {
   access_token: string;
@@ -26,7 +26,7 @@ export const login = async (username: string, password: string): Promise<LoginRe
   formData.append('username', username);
   formData.append('password', password);
 
-  const response = await fetch('http://127.0.0.1:8000/auth/login', {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: formData,

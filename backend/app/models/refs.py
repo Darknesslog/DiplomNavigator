@@ -81,9 +81,39 @@ class StudyGroup(IdMixin, TimestampMixin, Base):
     enrollment_year: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, comment="Год поступления группы"
     )
+    program_code: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_programs.code", ondelete="RESTRICT"), index=True
+    )
 
     faculty: Mapped[Faculty] = relationship(back_populates="groups")
     students: Mapped[list[Student]] = relationship(back_populates="group")
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<StudyGroup {self.name}>"
+
+
+class AcademicProgram(Base):
+    """Education program used by a cohort and its topic catalog."""
+
+    __tablename__ = "academic_programs"
+
+    code: Mapped[str] = mapped_column(String(8), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    level: Mapped[str] = mapped_column(String(16))
+    area: Mapped[str] = mapped_column(String(16))
+    department_id: Mapped[int] = mapped_column(
+        ForeignKey("departments.id", ondelete="RESTRICT"), index=True
+    )
+
+
+class TeacherProgram(Base):
+    """Program a supervisor is qualified to advise."""
+
+    __tablename__ = "teacher_programs"
+
+    teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("teachers.id", ondelete="CASCADE"), primary_key=True
+    )
+    program_code: Mapped[str] = mapped_column(
+        ForeignKey("academic_programs.code", ondelete="RESTRICT"), primary_key=True
+    )

@@ -7,7 +7,8 @@ export function StudentWorkPage({ data, navigate }: {
     data: StudentData;
     navigate: (p: string) => void;
 }) {
-    const topic = data.topics.find(t => t.id === data.workTopicId);
+    const topic = data.workTopic ?? data.topics.find(t => t.id === data.workTopicId);
+    const work = data.work;
     const done = data.stages.filter(s => s.status === 'done').length;
     const current = data.stages.find(s => s.status === 'current');
     return <>
@@ -34,7 +35,7 @@ export function StudentWorkPage({ data, navigate }: {
                         </strong>
                     </span>
                     <span className="st-meta-item">Статус
-                        <StatusBadge status="approved"/>
+                        {work?.status === 'completed' ? <strong>Завершена</strong> : <StatusBadge status="approved"/>}
                     </span>
                 </div>
             </article>
@@ -42,16 +43,34 @@ export function StudentWorkPage({ data, navigate }: {
                 <article className="st-card st-progress">
                     <h3>Прогресс ВКР
                     </h3>
-                    <p>Выполнено этапов:
-                        {done} из
-                        {data.stages.length}
-                    </p>
-                    <div className="st-progress-track" role="progressbar" aria-valuenow={done} aria-valuemax={data.stages.length}>
-                        <div style={{ width: `${data.stages.length ? done / data.stages.length * 100 : 0}%` }}/>
-                    </div>
-                    <span className="st-green">
-                        <Check size={16}/> {done === data.stages.length ? "Все этапы выполнены" : "Работа в процессе"}
-                    </span>
+                    {work ? <>
+                        <p>{work.current_stage_label} · {work.progress_percent}%</p>
+                        <div className="st-progress-track" role="progressbar" aria-label="Прогресс ВКР"
+                            aria-valuenow={work.progress_percent} aria-valuemax={100}>
+                            <div style={{ width: `${work.progress_percent}%` }}/>
+                        </div>
+                        <p>Допуск к защите: {
+                            work.current_stage === 'defended' ? 'защищена'
+                                : work.current_stage === 'admitted_to_defense' ? 'допущена' : 'допуск ещё не получен'
+                        }</p>
+                        <details>
+                            <summary>История изменений</summary>
+                            {work.progress_history?.length ? <ul>
+                                {work.progress_history.map((entry, index) => <li key={`${entry.changed_at}-${index}`}>
+                                    {new Date(entry.changed_at).toLocaleString('ru-RU')} · {entry.progress_percent}%
+                                    {entry.comment && <p>{entry.comment}</p>}
+                                </li>)}
+                            </ul> : <p>Изменений пока нет</p>}
+                        </details>
+                    </> : <>
+                        <p>Выполнено этапов: {done} из {data.stages.length}</p>
+                        <div className="st-progress-track" role="progressbar" aria-valuenow={done} aria-valuemax={data.stages.length}>
+                            <div style={{ width: `${data.stages.length ? done / data.stages.length * 100 : 0}%` }}/>
+                        </div>
+                        <span className="st-green">
+                            <Check size={16}/> {done === data.stages.length ? 'Все этапы выполнены' : 'Работа в процессе'}
+                        </span>
+                    </>}
                 </article>
                 {current && <article className="st-card">
                     <div className="st-between">

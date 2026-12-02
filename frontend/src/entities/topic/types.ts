@@ -5,6 +5,8 @@ export interface Topic {
   id: number;
   title: string;
   description: string;
+  category?: string | null;
+  program_code?: string | null;
   status: TopicStatus;
   department_id: number | null;
   supervisor_id: number;

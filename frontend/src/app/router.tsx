@@ -2,12 +2,13 @@ import { Navigate, useLocation, useNavigate, useRoutes } from 'react-router-dom'
 import type { Appearance } from '../entities/user/supervisorAccount';
 import type { UserProfile } from '../shared/api/auth';
 import type { SupervisorNotification } from '../entities/user/supervisorAccount';
-import { APP_ROUTES, getHomeRoute, getPageForPath, getRoleRoute } from './routes';
+import { APP_ROUTES, SUPERVISOR_REQUESTS_ROUTE, getHomeRoute, getPageForPath, getRoleRoute } from './routes';
 import { LoginPage } from '../pages/login/LoginPage';
 import { StudentApp } from '../pages/student/StudentApp';
 import { SupervisorDashboardPage } from '../pages/supervisor/SupervisorDashboardPage';
 import { SupervisorStudentsPage } from '../pages/supervisor/SupervisorStudentsPage';
 import { SupervisorTopicsPage } from '../pages/supervisor/SupervisorTopicsPage';
+import { SupervisorTopicsApplicationsPage } from '../pages/supervisor/SupervisorTopicsApplicationsPage';
 import { SupervisorReportsPage } from '../pages/supervisor/SupervisorReportsPage';
 import {
   SupervisorHelp,
@@ -117,7 +118,8 @@ function SupervisorRoutes({
 }: AppRouterProps & { profile: UserProfile }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const studentMatch = location.pathname.match(/^\/supervisor\/students\/(\d+)$/);
+  const studentMatch = location.pathname.match(/^\/supervisor\/students\/(\d+)\/?$/);
+  const showRequests = location.pathname.replace(/\/+$/, '') === SUPERVISOR_REQUESTS_ROUTE;
   const studentId = studentMatch ? Number(studentMatch[1]) : null;
   const locationState = location.state as { from?: string; topicId?: number } | null;
   const originPath = studentId
@@ -169,11 +171,21 @@ function SupervisorRoutes({
               <SupervisorDashboardPage onOpenStudent={openStudent} refreshKey={studentId === null} />
             )}
             {section === 'applications' && (
-              <SupervisorTopicsPage
-                initialTopicId={locationState?.topicId}
-                onOpenStudent={openStudent}
-                refreshKey={studentId === null}
-              />
+              <>
+                <nav aria-label="Темы и заявки">
+                  <button type="button" aria-pressed={!showRequests}
+                    onClick={() => navigate(APP_ROUTES.nauchruk.applications)}>Мои темы</button>
+                  <button type="button" aria-pressed={showRequests}
+                    onClick={() => navigate(SUPERVISOR_REQUESTS_ROUTE)}>Заявки студентов</button>
+                </nav>
+                {showRequests ? <SupervisorTopicsApplicationsPage /> : (
+                  <SupervisorTopicsPage
+                    initialTopicId={locationState?.topicId}
+                    onOpenStudent={openStudent}
+                    refreshKey={studentId === null}
+                  />
+                )}
+              </>
             )}
             {section === 'students' && (
               <SupervisorStudentsPage
@@ -232,6 +244,7 @@ function DepartmentRoutes({
       onLogout={props.onLogout}
     >
       {page === 'dashboard' && <ZavkaDashboardPage />}
+      {page === 'applications' && <SupervisorTopicsApplicationsPage department />}
       {page === 'supervisors' && <ZavkaSupervisorsPage />}
       {page === 'reports' && <div>Отчёты (в разработке)</div>}
       {page === 'settings' && <SettingsPage onLogout={props.onLogout} />}

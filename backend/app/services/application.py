@@ -176,6 +176,8 @@ def create_application(
         raise HTTPException(status_code=409, detail="Only published topics are available")
     if topic.department_id != student.department_id:
         raise HTTPException(status_code=403, detail="Topic is outside student's department")
+    if topic.program_code != student.group.program_code:
+        raise HTTPException(status_code=403, detail="Topic is outside student's program")
     now = workflow_now(db)
     if (
         period.status != PeriodStatus.OPEN
@@ -220,5 +222,6 @@ def student_topic_query(actor: User) -> Select[tuple[Topic]]:
     return select(Topic).where(
         Topic.status == TopicStatus.PUBLISHED,
         Topic.department_id == actor.student.department_id,
+        Topic.program_code == actor.student.group.program_code,
         ~Topic.id.in_(blocked_topics),
     )

@@ -12,6 +12,8 @@ export interface TopicCreateRequest {
   period_id: number;
   title: string;
   description: string;
+  category?: string;
+  program_code?: string;
   source: "teacher";
 }
 export function toProgressRequest(
@@ -31,6 +33,8 @@ export function toTopicCreateRequest(
     period_id: input.period_id,
     title: input.title.trim(),
     description: input.description.trim(),
+    category: input.category?.trim() || undefined,
+    program_code: input.program_code?.trim() || undefined,
     source: "teacher",
   };
 }

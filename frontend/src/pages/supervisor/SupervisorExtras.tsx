@@ -29,7 +29,7 @@ export function SupervisorHelp({ onOpenStudent, onNavigate, onOpenTopic }: { onO
   const [q, setQ] = useState('');
   const [faq, setFaq] = useState<string[][]>([]);
   const [students, setStudents] = useState<{ id: number; name: string; group: string }[]>([]);
-  const [topics, setTopics] = useState<{ id: number; title: string; category: string }[]>([]);
+  const [topics, setTopics] = useState<{ id: number; title: string; description: string }[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);
@@ -43,7 +43,7 @@ export function SupervisorHelp({ onOpenStudent, onNavigate, onOpenTopic }: { onO
   const chooseFaq = (a: string) => { setExpanded(a); setShow(false); setQ(''); requestAnimationFrame(() => document.getElementById(`sx-faq-${faq.findIndex(([title]) => title === a)}`)?.scrollIntoView({ block: 'nearest' })) };
   const groups = [
     { title: 'Студенты', icon: Users, items: students.map(s => ({ key: String(s.id), label: s.name, description: s.group, action: () => onOpenStudent(s.id) })) },
-    { title: 'Темы', icon: BookOpen, items: topics.map(t => ({ key: String(t.id), label: t.title, description: t.category, action: () => onOpenTopic(t.id) })) },
+    { title: 'Темы', icon: BookOpen, items: topics.map(t => ({ key: String(t.id), label: t.title, description: t.description, action: () => onOpenTopic(t.id) })) },
     { title: 'Разделы и страницы', icon: LayoutGrid, items: [['students', 'Мои студенты'], ['applications', 'Мои темы'], ['reports', 'Отчёты'], ['dashboard', 'Главная'], ['notifications', 'Уведомления'], ['settings', 'Настройки']].map(([key, label]) => ({ key, label, action: () => onNavigate(key) })) },
     { title: 'Статьи и инструкции', icon: CircleHelp, items: faq.map(([a, b]) => ({ key: a, label: a, description: b, action: () => chooseFaq(a) })) }
   ].map(g => ({ ...g, items: (g.items as Result[]).map(i => ({ ...i, rank: score(i.label) })).filter(i => i.rank > 0).sort((a, b) => b.rank - a.rank) })).filter(g => g.items.length);

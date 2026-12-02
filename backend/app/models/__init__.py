@@ -23,7 +23,7 @@ from backend.app.models.enums import (
 )
 from backend.app.models.misc import Attachment, Notification
 from backend.app.models.period import AcademicPeriod
-from backend.app.models.refs import Department, Faculty, StudyGroup
+from backend.app.models.refs import AcademicProgram, Department, Faculty, StudyGroup, TeacherProgram
 from backend.app.models.topic import Topic, TopicDeletionRequest
 from backend.app.models.workflow import (
     Application,
@@ -34,6 +34,7 @@ from backend.app.models.workflow import (
 
 __all__ = [
     "AcademicPeriod",
+    "AcademicProgram",
     "Application",
     "ApplicationStatus",
     "ApplicationStatusHistory",
@@ -53,6 +54,7 @@ __all__ = [
     "Student",
     "StudyGroup",
     "Teacher",
+    "TeacherProgram",
     "TimestampMixin",
     "Topic",
     "TopicArchiveReason",

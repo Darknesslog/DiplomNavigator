@@ -8,7 +8,13 @@ export interface Work {
   status: 'active' | 'completed' | 'cancelled';
   progress_percent: number;
   current_stage: AssignmentStage;
-  progress_history?: unknown[];
+  current_stage_label?: string;
+  progress_history?: {
+    changed_at: string;
+    current_stage: AssignmentStage;
+    progress_percent: number;
+    comment: string | null;
+  }[];
   // Для UI
   title?: string;
   supervisor_name?: string;

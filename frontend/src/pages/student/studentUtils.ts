@@ -3,6 +3,7 @@ export const labels = {
     approved: 'Одобрена',
     rejected: 'Отклонена',
     expired: 'Истекла',
+    withdrawn: 'Отозвана',
     available: 'Доступна',
     booked: 'Нет свободных мест',
     done: 'Выполнено',

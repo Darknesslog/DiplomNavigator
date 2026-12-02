@@ -2,11 +2,16 @@
 import { apiClient } from './client';
 import type { Application } from '../../entities/application/types';
 
-export const fetchApplications = async (): Promise<Application[]> => {
-  return apiClient<Application[]>('/applications/me');
+export interface StudentApplicationResponse extends Application {
+  decision_comment: string | null;
+  topic: { id: number; title: string };
+}
+
+export const fetchApplications = async (): Promise<StudentApplicationResponse[]> => {
+  return apiClient<StudentApplicationResponse[]>('/applications/me');
 };
 
-export const fetchSupervisorApplications = async (): Promise<Application[]> => {
+export const fetchSupervisorApplications = async (department = false): Promise<Application[]> => {
   const applications = await apiClient<Array<{
     id: number;
     student_id: number;
@@ -16,7 +21,7 @@ export const fetchSupervisorApplications = async (): Promise<Application[]> => {
     created_at: string;
     student: { id: number; full_name: string; group_name: string };
     topic: { id: number; title: string };
-  }>>('/supervisor/applications');
+  }>>(department ? '/booking-requests' : '/supervisor/applications');
 
   return applications.map((application) => ({
     ...application,
@@ -30,7 +35,8 @@ export const decideApplication = (
   applicationId: number,
   approved: boolean,
   comment = '',
-) => apiClient(`/supervisor/applications/${applicationId}/${approved ? 'approve' : 'reject'}`, {
+  department = false,
+) => apiClient(`${department ? '/reservations' : '/supervisor/applications'}/${applicationId}/${approved ? 'approve' : 'reject'}`, {
   method: 'PATCH',
   body: JSON.stringify({ comment: comment || null }),
 });

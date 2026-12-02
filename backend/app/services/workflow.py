@@ -167,11 +167,13 @@ def require_available_supervisor(teacher: Teacher | None) -> Teacher:
 
 
 def check_assignment_student(student: Student, topic: Topic) -> None:
-    """Only an active student of the topic's department may be assigned."""
+    """Only an active student of the topic's department and program may be assigned."""
     if not student.user.is_active or student.user.role != UserRole.STUDENT:
         raise HTTPException(status_code=409, detail="Student is unavailable")
     if student.department_id is None or student.department_id != topic.department_id:
         raise HTTPException(status_code=409, detail="Student and topic departments differ")
+    if topic.program_code != student.group.program_code:
+        raise HTTPException(status_code=409, detail="Student and topic programs differ")
 
 
 def check_assignment_availability(db: Session, student_id: int, topic_id: int) -> None:

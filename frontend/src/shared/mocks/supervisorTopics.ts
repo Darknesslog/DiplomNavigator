@@ -1,7 +1,6 @@
-import type { SupervisorTopic } from "../../entities/topic/supervisorTopics";
 export const categories = ["Информационные системы", "Аналитика данных"];
 export const directions = ["09.03.02", "09.03.03"];
-export const MOCK_SUPERVISOR_TOPICS: SupervisorTopic[] = [
+export const MOCK_SUPERVISOR_TOPICS = [
   {
     id: 101,
     period_id: 1,

@@ -1,6 +1,7 @@
 // src/shared/api/topics.ts
 import { apiClient } from './client';
 import type { Topic } from '../../entities/topic/types';
+import type { StudentApplicationResponse } from './applications';
 
 export const fetchTopics = async (): Promise<Topic[]> => {
   const [topics, supervisors] = await Promise.all([
@@ -34,7 +35,7 @@ export const fetchTopics = async (): Promise<Topic[]> => {
 export const applyForTopic = async (
   topicId: number,
   motivation?: string,
-) => apiClient(`/topics/${topicId}/applications`, {
+) => apiClient<StudentApplicationResponse>(`/topics/${topicId}/applications`, {
   method: 'POST',
   body: JSON.stringify({ motivation: motivation || null }),
 });

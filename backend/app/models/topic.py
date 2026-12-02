@@ -77,6 +77,10 @@ class Topic(IdMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(
         Text, nullable=False, comment="Описание, задачи, ожидаемый результат"
     )
+    category: Mapped[str | None] = mapped_column(String(100))
+    program_code: Mapped[str | None] = mapped_column(
+        ForeignKey("academic_programs.code", ondelete="RESTRICT"), index=True
+    )
     status: Mapped[TopicStatus] = mapped_column(
         db_enum(TopicStatus, "topic_status"),
         nullable=False,

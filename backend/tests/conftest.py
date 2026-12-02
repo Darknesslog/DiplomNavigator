@@ -15,6 +15,7 @@ from backend.app.db import get_db
 from backend.app.main import app
 from backend.app.models import (
     AcademicPeriod,
+    AcademicProgram,
     Application,
     ApplicationStatusHistory,
     Assignment,
@@ -27,6 +28,7 @@ from backend.app.models import (
     Student,
     StudyGroup,
     Teacher,
+    TeacherProgram,
     Topic,
     TopicDeletionRequest,
     TopicStatus,
@@ -66,9 +68,11 @@ def sqlite_sessions(encoded_password: str, monkeypatch) -> Iterator[sessionmaker
         Faculty.__table__,
         User.__table__,
         Department.__table__,
+        AcademicProgram.__table__,
         StudyGroup.__table__,
         Student.__table__,
         Teacher.__table__,
+        TeacherProgram.__table__,
         AcademicPeriod.__table__,
         Topic.__table__,
         Application.__table__,

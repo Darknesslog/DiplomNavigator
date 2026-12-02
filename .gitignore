@@ -7,6 +7,7 @@ venv/
 # Environment
 .env
 .env.local
+fixtures_secrets.json
 
 # IDE
 .idea/
@@ -52,6 +53,7 @@ GEMINI.md
 !/docs/application-transactions.md
 !/docs/topic-department-contract.md
 !/docs/endpoint-traceability-matrix.md
+!/docs/frontend-integration.md
 !/docs/review/
 /docs/review/*
 !/docs/review/test_contract_probes.py

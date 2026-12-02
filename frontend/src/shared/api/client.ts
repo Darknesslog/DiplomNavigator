@@ -1,5 +1,7 @@
 // src/shared/api/client.ts
-const BASE_URL = 'http://127.0.0.1:8000';
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '');
 
 export const apiClient = async <T = unknown>(
   endpoint: string,
@@ -15,16 +17,19 @@ export const apiClient = async <T = unknown>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers,
   });
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const detail = Array.isArray(errorData.detail)
-      ? errorData.detail.map((item: { msg?: string }) => item.msg).join(', ')
-      : errorData.detail;
+    const rawDetail = errorData.detail;
+    const detail = Array.isArray(rawDetail)
+      ? rawDetail.map((item: { msg?: string }) => item.msg).join(', ')
+      : typeof rawDetail === 'string'
+        ? rawDetail
+        : rawDetail?.message || rawDetail?.code;
     throw new Error(detail || 'Ошибка запроса');
   }
 

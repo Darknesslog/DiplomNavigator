@@ -18,6 +18,8 @@ class TopicCreate(BaseModel):
     department_id: int | None = Field(default=None, gt=0)
     title: str = Field(min_length=1, max_length=500)
     description: str = Field(min_length=1, max_length=2000)
+    category: str | None = Field(default=None, min_length=1, max_length=100)
+    program_code: str | None = Field(default=None, pattern=r"^\d{2}\.\d{2}\.\d{2}$")
     source: TopicSource = TopicSource.TEACHER
     company_name: str | None = Field(default=None, max_length=200)
     proposed_by_student_id: int | None = Field(default=None, gt=0)
@@ -57,6 +59,8 @@ class TopicResponse(BaseModel):
     proposed_by_student_id: int | None
     title: str
     description: str
+    category: str | None = None
+    program_code: str | None = None
     status: TopicStatus
     source: TopicSource
     company_name: str | None

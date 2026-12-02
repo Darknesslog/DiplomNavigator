@@ -61,7 +61,7 @@ export function StudentStagesPage({ data, navigate }: {
 }) {
     const [id, setId] = useState(data.stages.find(s => s.status === 'current')?.id);
     const stage = data.stages.find(s => s.id === id);
-    const topic = data.topics.find(t => t.id === data.workTopicId);
+    const topic = data.workTopic ?? data.topics.find(t => t.id === data.workTopicId);
     return <>
         <button className="st-link" onClick={() => navigate('my-work')}>
             <ArrowLeft size={16}/>Вернуться к разделу «Моя работа»

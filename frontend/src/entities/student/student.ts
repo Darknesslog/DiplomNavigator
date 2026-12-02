@@ -1,4 +1,6 @@
-export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+import type { ApplicationStatus } from '../application/types';
+import type { Work } from '../work/types';
+
 export interface Topic {
     id: number;
     title: string;
@@ -14,6 +16,7 @@ export interface Application {
     date: string;
     status: ApplicationStatus;
     reason?: string;
+    topicTitle?: string;
 }
 export interface Stage {
     id: number;
@@ -30,6 +33,8 @@ export interface StudentData {
     topics: Topic[];
     applications: Application[];
     workTopicId: number;
+    work?: Work;
+    workTopic?: Topic;
     stages: Stage[];
     support: {
         channel: string;

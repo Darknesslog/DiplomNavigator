@@ -52,7 +52,7 @@ export function StudentCatalogPage({ data, onUpdate }: {
     const applied = selected && data.applications.some(a => a.topicId === selected.id && ['pending', 'approved'].includes(a.status));
     async function apply() { if (!selected)
         return; setBusy(true); setError(''); try {
-        onUpdate(await applyForTopic(selected.id));
+        onUpdate(await applyForTopic(selected.id, data));
     }
     catch (e) {
         setError(e instanceof Error ? e.message : 'Не удалось отправить заявку');

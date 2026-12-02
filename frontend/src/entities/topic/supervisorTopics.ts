@@ -4,24 +4,20 @@ export interface SupervisorTopic {
   period_id: number;
   title: string;
   description: string;
-  requirements: string;
-  category: string;
-  direction: string;
+  category?: string | null;
+  program_code?: string | null;
   status: TopicStatus;
-  studentIds: number[];
-  fileNames: string[];
+  is_reserved: boolean;
 }
 export type CreateSupervisorTopic = Pick<
   SupervisorTopic,
   | "period_id"
   | "title"
   | "description"
-  | "requirements"
   | "category"
-  | "direction"
+  | "program_code"
 >;
-export interface TopicDirectories {
-  categories: string[];
-  directions: string[];
-  periods: { id: number; label: string }[];
+export interface TopicPeriod {
+  id: number;
+  name: string;
 }

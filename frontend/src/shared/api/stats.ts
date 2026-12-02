@@ -14,7 +14,7 @@ export const fetchZavkaStats = async (): Promise<ZavkaStats> => {
     totalStudents: dashboard.students_count,
     totalSupervisors: dashboard.supervisors_count,
     inProgress: dashboard.active_assignments,
-    preDefense: dashboard.pending_applications,
+    pendingApplications: dashboard.pending_applications,
   };
 };
 

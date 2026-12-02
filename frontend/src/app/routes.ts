@@ -4,7 +4,7 @@ type AppRole = UserProfile['role'];
 type PageByRole = {
   student: 'catalog' | 'applications' | 'my-work' | 'stages' | 'notifications' | 'support' | 'settings';
   nauchruk: 'dashboard' | 'applications' | 'students' | 'reports' | 'notifications' | 'help' | 'settings';
-  zavkaf: 'dashboard' | 'supervisors' | 'reports' | 'settings';
+  zavkaf: 'dashboard' | 'applications' | 'supervisors' | 'reports' | 'settings';
   admin: 'settings';
 };
 type Page = PageByRole[AppRole];
@@ -30,6 +30,7 @@ export const APP_ROUTES: { [Role in AppRole]: Record<PageByRole[Role], string> }
   },
   zavkaf: {
     dashboard: '/department/dashboard',
+    applications: '/department/applications',
     supervisors: '/department/supervisors',
     reports: '/department/reports',
     settings: '/department/settings',
@@ -38,6 +39,8 @@ export const APP_ROUTES: { [Role in AppRole]: Record<PageByRole[Role], string> }
     settings: '/admin/settings',
   },
 };
+
+export const SUPERVISOR_REQUESTS_ROUTE = `${APP_ROUTES.nauchruk.applications}/requests`;
 
 export function getHomeRoute(profile: UserProfile): string {
   switch (profile.role) {
@@ -67,5 +70,7 @@ export function getRoleRoute(role: AppRole, page: string): string | undefined {
 
 export function getPageForPath(role: AppRole, pathname: string): Page | undefined {
   const routes = APP_ROUTES[role] as Record<string, string>;
-  return Object.entries(routes).find(([, route]) => route === pathname)?.[0] as Page | undefined;
+  const path = pathname.replace(/\/+$/, '');
+  if (role === 'nauchruk' && path === SUPERVISOR_REQUESTS_ROUTE) return 'applications';
+  return Object.entries(routes).find(([, route]) => route === path)?.[0] as Page | undefined;
 }

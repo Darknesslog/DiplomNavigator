@@ -9,15 +9,17 @@ import './ZavkaDashboardPage.css';
 export const ZavkaDashboardPage: React.FC = () => {
   const [supervisors, setSupervisors] = useState<SupervisorLoad[]>([]);
   const [stats, setStats] = useState<ZavkaStats | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     Promise.all([fetchSupervisors(), fetchZavkaStats()]).then(([sups, st]) => {
       setSupervisors(sups);
       setStats(st);
-    });
+    }).catch(() => setLoadError(true));
   }, []);
 
-  if (!stats || supervisors.length === 0) {
+  if (loadError) return <p role="alert">Не удалось загрузить данные кафедры</p>;
+  if (!stats) {
     return <div>Загрузка...</div>;
   }
 
@@ -41,8 +43,8 @@ export const ZavkaDashboardPage: React.FC = () => {
           <span className="stat-value">{stats.inProgress}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Предзащита</span>
-          <span className="stat-value">{stats.preDefense}</span>
+          <span className="stat-label">Заявки ожидают решения</span>
+          <span className="stat-value">{stats.pendingApplications}</span>
         </div>
       </div>
 
