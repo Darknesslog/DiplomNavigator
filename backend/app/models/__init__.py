@@ -23,7 +23,14 @@ from backend.app.models.enums import (
 )
 from backend.app.models.misc import Attachment, Notification
 from backend.app.models.period import AcademicPeriod
-from backend.app.models.refs import AcademicProgram, Department, Faculty, StudyGroup, TeacherProgram
+from backend.app.models.refs import (
+    AcademicProgram,
+    Department,
+    Faculty,
+    StudyGroup,
+    TeacherProgram,
+    TeacherStudyGroup,
+)
 from backend.app.models.stages import (
     AssignmentStageProgress,
     AssignmentStageSubmission,
@@ -63,6 +70,7 @@ __all__ = [
     "StudyGroup",
     "Teacher",
     "TeacherProgram",
+    "TeacherStudyGroup",
     "TimestampMixin",
     "Topic",
     "TopicArchiveReason",

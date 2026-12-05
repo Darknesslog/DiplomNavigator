@@ -88,10 +88,10 @@ def assert_expired_after_response(sessions):
         assert len(application.history) == 1
         assert application.history[0].to_status == ApplicationStatus.EXPIRED
         notices = list(db.scalars(select(Notification)))
-        assert len(notices) == 1
-        assert notices[0].kind == "application_expired"
-        assert notices[0].user_id == 3
-        assert notices[0].payload == {"application_id": 1, "topic_id": 1}
+        assert len(notices) == 3
+        assert {notice.user_id for notice in notices} == {2, 3, 4}
+        assert all(notice.kind == "application_expired" for notice in notices)
+        assert all(notice.payload == {"application_id": 1, "topic_id": 1} for notice in notices)
         assert db.get(Topic, 1).status == TopicStatus.PUBLISHED
         assert db.get(Topic, 1).archived_at is None
         assert db.get(Topic, 1).archive_reason is None

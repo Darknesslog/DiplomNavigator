@@ -237,8 +237,9 @@ def test_migrated_database_has_expected_partial_indexes(sessions):
             ).all()
         )
         assert "WHERE" in definitions["uq_assignments_student_id_active"]
-        assert "cancelled" in definitions["uq_assignments_topic_not_cancelled"]
-        assert "approved" in definitions["uq_applications_topic_id_active"]
+        assert "uq_assignments_topic_not_cancelled" not in definitions
+        assert "uq_applications_topic_id_active" not in definitions
+        assert "uq_applications_student_id_topic_id_active" in definitions
 
 
 def test_approval_rechecks_limit_changed_while_waiting_for_lock(

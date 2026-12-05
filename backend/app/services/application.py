@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from backend.app import config
@@ -11,9 +11,13 @@ from backend.app.models import (
     Application,
     ApplicationStatus,
     ApplicationStatusHistory,
+    Assignment,
+    AssignmentStatus,
     Notification,
     PeriodStatus,
     Student,
+    Teacher,
+    TeacherStudyGroup,
     Topic,
     TopicStatus,
     User,
@@ -26,6 +30,7 @@ from backend.app.services.workflow import (
     check_assignment_availability,
     commit_workflow,
     lock_workflow_rows,
+    topic_capacity_full_reason,
     workflow_now,
 )
 
@@ -36,7 +41,12 @@ def application_deadline(created_at: datetime) -> datetime:
     return created_at + timedelta(minutes=config.APPLICATION_DECISION_TIMEOUT_MINUTES)
 
 
-def expire_locked_application(db: Session, application: Application, now: datetime) -> bool:
+def expire_locked_application(
+    db: Session,
+    application: Application,
+    now: datetime,
+    recipient_user_ids: set[int] | None = None,
+) -> bool:
     """Transition one locked pending row and enqueue its events; caller owns commit."""
     if (
         application.status != ApplicationStatus.PENDING
@@ -69,6 +79,18 @@ def expire_locked_application(db: Session, application: Application, now: dateti
             is_read=False,
         )
     )
+    for user_id in recipient_user_ids or set():
+        db.add(
+            Notification(
+                user_id=user_id,
+                kind=NotificationKind.APPLICATION_EXPIRED,
+                title="Просрочена заявка на тему",
+                body="Заявка студента не рассмотрена до установленного срока.",
+                created_at=now,
+                payload={"application_id": application.id, "topic_id": application.topic_id},
+                is_read=False,
+            )
+        )
     return True
 
 
@@ -81,8 +103,16 @@ def expire_overdue_applications(db: Session, now: datetime | None = None) -> int
     """
     candidates = list(
         db.execute(
-            select(Application.id, Application.student_id, Student.user_id)
+            select(
+                Application.id,
+                Application.student_id,
+                Student.user_id,
+                Student.group_id,
+                Topic.department_id,
+                Topic.supervisor_id,
+            )
             .join(Student, Application.student_id == Student.id)
+            .join(Topic, Application.topic_id == Topic.id)
             .where(
                 Application.status == ApplicationStatus.PENDING,
                 Application.expires_at <= (now or workflow_now(db)),
@@ -92,20 +122,72 @@ def expire_overdue_applications(db: Session, now: datetime | None = None) -> int
     )
     if not candidates:
         return 0
-    user_ids = set(
+    teacher_rows = list(
+        db.execute(
+            select(Teacher.id, Teacher.user_id, Teacher.department_id, User.role)
+            .join(User, Teacher.user_id == User.id)
+            .where(
+                Teacher.department_id.in_(
+                    {row.department_id for row in candidates if row.department_id is not None}
+                ),
+                User.role.in_((UserRole.NAUCHRUK, UserRole.ZAVKAF)),
+                User.is_active.is_(True),
+            )
+        )
+    )
+    teacher_by_id = {row.id: row for row in teacher_rows}
+    scopes: dict[int, set[int]] = {}
+    for teacher_id, group_id in db.execute(
+        select(TeacherStudyGroup.teacher_id, TeacherStudyGroup.study_group_id).where(
+            TeacherStudyGroup.teacher_id.in_(teacher_by_id)
+        )
+    ):
+        scopes.setdefault(teacher_id, set()).add(group_id)
+    by_department: dict[int, list] = {}
+    for teacher in teacher_rows:
+        by_department.setdefault(teacher.department_id, []).append(teacher)
+    recipients_by_application: dict[int, set[int]] = {}
+    for row in candidates:
+        owner = teacher_by_id.get(row.supervisor_id)
+        department_id = row.department_id or (owner.department_id if owner else None)
+        recipients = {row.user_id}
+        if owner is not None:
+            recipients.add(owner.user_id)
+        for teacher in by_department.get(department_id, []):
+            if teacher.role == UserRole.ZAVKAF or teacher.role == UserRole.NAUCHRUK and (
+                teacher.id == row.supervisor_id
+                or not scopes.get(teacher.id)
+                or row.group_id in scopes[teacher.id]
+            ):
+                recipients.add(teacher.user_id)
+        recipients_by_application[row.id] = recipients
+    locked_user_ids = set(
         db.scalars(
             select(User.id)
-            .where(User.id.in_({row.user_id for row in candidates}))
+            .where(
+                User.id.in_(
+                    {
+                        user_id
+                        for recipients in recipients_by_application.values()
+                        for user_id in recipients
+                    }
+                )
+            )
             .order_by(User.id)
             .with_for_update(read=True, skip_locked=True)
         )
     )
+    eligible = [
+        row
+        for row in candidates
+        if recipients_by_application[row.id].issubset(locked_user_ids)
+    ]
     students = list(
         db.scalars(
             select(Student)
             .where(
-                Student.id.in_({row.student_id for row in candidates if row.user_id in user_ids}),
-                Student.user_id.in_(user_ids),
+                Student.id.in_({row.student_id for row in eligible}),
+                Student.user_id.in_(locked_user_ids),
             )
             .order_by(Student.id)
             .with_for_update(skip_locked=True)
@@ -117,7 +199,7 @@ def expire_overdue_applications(db: Session, now: datetime | None = None) -> int
         db.scalars(
             select(Application)
             .where(
-                Application.id.in_({row.id for row in candidates}),
+                Application.id.in_({row.id for row in eligible}),
                 Application.student_id.in_(student_ids),
             )
             .order_by(Application.id)
@@ -126,7 +208,15 @@ def expire_overdue_applications(db: Session, now: datetime | None = None) -> int
         )
     )
     final_now = as_utc(now) if now is not None else workflow_now(db)
-    count = sum(expire_locked_application(db, row, final_now) for row in applications)
+    count = sum(
+        expire_locked_application(
+            db,
+            row,
+            final_now,
+            recipients_by_application[row.id] - {row.student.user_id},
+        )
+        for row in applications
+    )
     if count:
         db.flush()
     return count
@@ -153,15 +243,45 @@ def check_application_reservation(
         )
     ):
         raise HTTPException(status_code=409, detail="Topic is temporarily unavailable for student")
-    if db.scalar(
-        select(Application.id).where(
-            Application.topic_id == topic_id,
-            Application.status == ApplicationStatus.PENDING,
+
+
+def reject_full_topic_applications(
+    db: Session,
+    applications: list[Application],
+    topic: Topic,
+    actor_id: int,
+    now: datetime,
+) -> None:
+    """Reject the remaining locked applications once a topic reaches capacity."""
+    reason = topic_capacity_full_reason(topic)
+    for application in applications:
+        if application.topic_id != topic.id or application.status != ApplicationStatus.PENDING:
+            continue
+        application.status = ApplicationStatus.REJECTED
+        application.decided_by_user_id = actor_id
+        application.decided_at = now
+        application.cooldown_until = None
+        application.decision_comment = reason
+        application.history.append(
+            ApplicationStatusHistory(
+                from_status=ApplicationStatus.PENDING,
+                to_status=ApplicationStatus.REJECTED,
+                changed_by_user_id=actor_id,
+                comment=reason,
+                created_at=now,
+            )
         )
-    ):
-        raise HTTPException(status_code=409, detail="Topic already has a pending application")
-
-
+        db.add(
+            Notification(
+                user_id=application.student.user_id,
+                kind=NotificationKind.APPLICATION_REJECTED,
+                title=reason,
+                body=reason,
+                created_at=now,
+                payload={"application_id": application.id, "topic_id": topic.id},
+                is_read=False,
+            )
+        )
 def create_application(
     db: Session, actor: User, topic_id: int, data: ApplicationCreate
 ) -> Application:
@@ -185,8 +305,19 @@ def create_application(
         or now >= as_utc(period.application_closes_at)
     ):
         raise HTTPException(status_code=403, detail="Период подачи заявок закрыт")
-    check_assignment_availability(db, student.id, topic.id)
     check_application_reservation(db, student.id, topic.id, now)
+    check_assignment_availability(db, student.id)
+    active_assignments = (
+        db.scalar(
+            select(func.count(Assignment.id)).where(
+                Assignment.topic_id == topic.id,
+                Assignment.status == AssignmentStatus.ACTIVE,
+            )
+        )
+        or 0
+    )
+    if active_assignments >= topic.max_students:
+        raise HTTPException(status_code=409, detail=topic_capacity_full_reason(topic))
     application = Application(
         student_id=student.id,
         topic_id=topic.id,
@@ -199,7 +330,7 @@ def create_application(
             from_status=None,
             to_status=ApplicationStatus.PENDING,
             changed_by_user_id=actor.id,
-            comment=None,
+            comment=application.decision_comment,
             created_at=now,
         )
     )

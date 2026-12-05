@@ -15,12 +15,15 @@ from backend.app.models import (
     ApplicationStatusHistory,
     Assignment,
     AssignmentStatus,
+    Notification,
     Student,
     Teacher,
     Topic,
+    TopicStatus,
     User,
     UserRole,
 )
+from backend.app.models.enums import NotificationKind
 from backend.app.services.locking import lock_participants, lock_student_applications, lock_topic
 
 
@@ -34,6 +37,13 @@ def workflow_now(db: Session) -> datetime:
 def as_utc(value: datetime) -> datetime:
     """SQLite returns naive timestamps; PostgreSQL timestamps are timezone aware."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def topic_capacity_full_reason(topic: Topic) -> str:
+    """Return the appropriate explanation for a full personal or team topic."""
+    if topic.max_students == 1:
+        return "Тема уже закреплена за другим студентом"
+    return "Команда на тему уже собрана"
 
 
 @dataclass
@@ -52,6 +62,7 @@ def lock_workflow_rows(
     topic_id: int,
     *,
     application_id: int | None = None,
+    include_topic_applications: bool = False,
 ) -> WorkflowRows:
     """Lock U -> S -> H -> P -> T -> all student's A, sorted within each level.
 
@@ -75,8 +86,40 @@ def lock_workflow_rows(
         teacher_owners = dict(
             db.execute(select(Teacher.id, Teacher.user_id).where(Teacher.id.in_(teacher_ids))).all()
         )
-        lock_participants(db, actor, student_ids=[student_id], teacher_ids=teacher_ids)
+        related_student_ids = {student_id}
+        if include_topic_applications:
+            related_student_ids.update(
+                db.scalars(
+                    select(Application.student_id)
+                    .where(
+                        Application.topic_id == topic_id,
+                        Application.status == ApplicationStatus.PENDING,
+                    )
+                    .order_by(Application.student_id)
+                )
+            )
+        related_owners = dict(
+            db.execute(
+                select(Student.id, Student.user_id).where(Student.id.in_(related_student_ids))
+            ).all()
+        )
+        lock_participants(
+            db,
+            actor,
+            student_ids=related_student_ids,
+            teacher_ids=teacher_ids,
+            user_ids=related_owners.values(),
+        )
         student = db.get(Student, student_id)
+        locked_students = {
+            row.id: row
+            for row in db.scalars(
+                select(Student)
+                .where(Student.id.in_(related_student_ids))
+                .order_by(Student.id)
+                .execution_options(populate_existing=True)
+            )
+        }
         teachers = [db.get(Teacher, identity) for identity in sorted(teacher_owners)]
         period = db.scalar(
             select(AcademicPeriod)
@@ -90,13 +133,50 @@ def lock_workflow_rows(
             or topic.supervisor_id != supervisor_id
             or topic.period_id != period_id
             or student.user_id != student_owner
+            or any(
+                identity not in locked_students
+                or locked_students[identity].user_id != owner_id
+                for identity, owner_id in related_owners.items()
+            )
             or any(teacher.user_id != teacher_owners[teacher.id] for teacher in teachers)
         ):
             db.rollback()
             continue
         if period is None:
             raise HTTPException(status_code=409, detail="Academic period not found")
-        applications = lock_student_applications(db, student_id, application_id=application_id)
+        if include_topic_applications:
+            current_topic_applicants = set(
+                db.scalars(
+                    select(Application.student_id)
+                    .where(
+                        Application.topic_id == topic_id,
+                        Application.status == ApplicationStatus.PENDING,
+                    )
+                    .order_by(Application.student_id)
+                )
+            )
+            if not current_topic_applicants.issubset(related_student_ids):
+                db.rollback()
+                continue
+            application_filter = (
+                ((Application.topic_id == topic_id) & (Application.status == ApplicationStatus.PENDING))
+                | ((Application.student_id == student_id) & (Application.status == ApplicationStatus.PENDING))
+            )
+            if application_id is not None:
+                application_filter = application_filter | (Application.id == application_id)
+            applications = list(
+                db.scalars(
+                    select(Application)
+                    .where(application_filter)
+                    .order_by(Application.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            )
+        else:
+            applications = lock_student_applications(
+                db, student_id, application_id=application_id
+            )
         return WorkflowRows(
             student,
             next((row for row in teachers if row.id == supervisor_id), None),
@@ -126,6 +206,7 @@ def withdraw_other_applications(
     now: datetime,
     *,
     keep_application_id: int | None = None,
+    student_id: int,
 ) -> None:
     """Withdraw the already locked group; no new locks after the final time check.
 
@@ -133,7 +214,11 @@ def withdraw_other_applications(
     expiration command takes precedence over this assignment transition.
     """
     for application in applications:
-        if application.id == keep_application_id or application.status != ApplicationStatus.PENDING:
+        if (
+            application.id == keep_application_id
+            or application.student_id != student_id
+            or application.status != ApplicationStatus.PENDING
+        ):
             continue
         application.status = ApplicationStatus.WITHDRAWN
         application.cooldown_until = None
@@ -176,8 +261,8 @@ def check_assignment_student(student: Student, topic: Topic) -> None:
         raise HTTPException(status_code=409, detail="Student and topic programs differ")
 
 
-def check_assignment_availability(db: Session, student_id: int, topic_id: int) -> None:
-    """Check the two assignment conflicts shared by reservation and final assignment."""
+def check_assignment_availability(db: Session, student_id: int) -> None:
+    """Check that the student has no active assignment."""
     if (
         db.scalar(
             select(Assignment.id).where(
@@ -188,19 +273,15 @@ def check_assignment_availability(db: Session, student_id: int, topic_id: int) -
         is not None
     ):
         raise HTTPException(status_code=409, detail="Student already has an active assignment")
-    if (
-        db.scalar(
-            select(Assignment.id).where(
-                Assignment.topic_id == topic_id,
-                Assignment.status != AssignmentStatus.CANCELLED,
-            )
-        )
-        is not None
-    ):
-        raise HTTPException(status_code=409, detail="Topic already has an assignment")
 
 
-def check_locked_assignment_capacity(db: Session, rows: WorkflowRows) -> Teacher:
+def check_locked_assignment_capacity(
+    db: Session,
+    rows: WorkflowRows,
+    actor: User,
+    *,
+    increase_limit: bool = False,
+) -> Teacher:
     """Validate using already locked parents; never go back from A/T to S/H."""
     teacher = require_available_supervisor(rows.teacher)
     check_assignment_student(rows.student, rows.topic)
@@ -212,9 +293,70 @@ def check_locked_assignment_capacity(db: Session, rows: WorkflowRows) -> Teacher
         )
         or 0
     )
+    if increase_limit:
+        if actor.role not in (UserRole.ADMIN, UserRole.ZAVKAF):
+            raise HTTPException(status_code=403, detail="Only department heads may raise limits")
+        planned_load = (
+            db.scalar(
+                select(func.coalesce(func.sum(Topic.max_students), 0)).where(
+                    Topic.supervisor_id == teacher.id,
+                    Topic.status.in_(
+                        (TopicStatus.DRAFT, TopicStatus.CHANGES_REQUESTED, TopicStatus.PUBLISHED)
+                    ),
+                )
+            )
+            or 0
+        )
+        new_limit = max(teacher.max_students, load + 1, planned_load)
+        if new_limit > teacher.max_students:
+            teacher.max_students = new_limit
+            db.add(
+                Notification(
+                    user_id=teacher.user_id,
+                    kind=NotificationKind.SUPERVISOR_LIMIT_CHANGED,
+                    title="Изменён лимит нагрузки",
+                    body=f"Лимит повышен до {teacher.max_students} студентов.",
+                    created_at=workflow_now(db),
+                    payload={"max_students": teacher.max_students},
+                    is_read=False,
+                )
+            )
     if load >= teacher.max_students:
-        raise HTTPException(status_code=409, detail="Supervisor student limit reached")
-    check_assignment_availability(db, rows.student.id, rows.topic.id)
+        planned_load = (
+            db.scalar(
+                select(func.coalesce(func.sum(Topic.max_students), 0)).where(
+                    Topic.supervisor_id == teacher.id,
+                    Topic.status.in_(
+                        (TopicStatus.DRAFT, TopicStatus.CHANGES_REQUESTED, TopicStatus.PUBLISHED)
+                    ),
+                )
+            )
+            or 0
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "supervisor_limit_reached",
+                "current_load": load,
+                "max_students": teacher.max_students,
+                "planned_load": planned_load,
+                "confirmation_required": True,
+            },
+        )
+    topic_load = (
+        db.scalar(
+            select(func.count(Assignment.id)).where(
+                Assignment.topic_id == rows.topic.id,
+                Assignment.status == AssignmentStatus.ACTIVE,
+            )
+        )
+        or 0
+    )
+    if topic_load >= rows.topic.max_students:
+        raise HTTPException(
+            status_code=409, detail=topic_capacity_full_reason(rows.topic)
+        )
+    check_assignment_availability(db, rows.student.id)
     return teacher
 
 

@@ -87,6 +87,9 @@ class StudyGroup(IdMixin, TimestampMixin, Base):
 
     faculty: Mapped[Faculty] = relationship(back_populates="groups")
     students: Mapped[list[Student]] = relationship(back_populates="group")
+    supervisor_scopes: Mapped[list[TeacherStudyGroup]] = relationship(
+        back_populates="study_group", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<StudyGroup {self.name}>"
@@ -117,3 +120,19 @@ class TeacherProgram(Base):
     program_code: Mapped[str] = mapped_column(
         ForeignKey("academic_programs.code", ondelete="RESTRICT"), primary_key=True
     )
+
+
+class TeacherStudyGroup(Base):
+    """Optional group scope for supervisor notifications; no rows means department-wide."""
+
+    __tablename__ = "teacher_study_groups"
+
+    teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("teachers.id", ondelete="CASCADE"), primary_key=True
+    )
+    study_group_id: Mapped[int] = mapped_column(
+        ForeignKey("study_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+
+    teacher: Mapped[Teacher] = relationship(back_populates="group_scopes")
+    study_group: Mapped[StudyGroup] = relationship(back_populates="supervisor_scopes")

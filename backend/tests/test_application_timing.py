@@ -89,7 +89,9 @@ def test_expiration_preserves_topic_and_is_idempotent(sessions, topic_status):
         assert notice.kind == "application_expired"
         assert notice.user_id == 3
         assert notice.payload == {"application_id": 1, "topic_id": 1}
-        assert db.scalar(select(func.count(Notification.id))) == 1
+        assert db.scalar(select(func.count(Notification.id))) == 3
+        recipient_ids = set(db.scalars(select(Notification.user_id)))
+        assert recipient_ids == {2, 3, 4}
         topic = db.get(Topic, 1)
         assert (topic.status, topic.published_at, topic.archived_at, topic.archive_reason) == before
 

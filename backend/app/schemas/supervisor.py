@@ -24,6 +24,7 @@ class ApplicationDecision(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     comment: str | None = Field(default=None, max_length=2000)
+    increase_supervisor_limit: bool = False
 
 
 class AssignmentResponse(BaseModel):

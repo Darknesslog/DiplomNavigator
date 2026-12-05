@@ -47,6 +47,7 @@ def test_approval_updates_derived_load_and_supervisor_works(client, bearer):
     assert client.get("/supervisor/works", headers=bearer(6)).json() == []
     dashboard = client.get("/supervisor/dashboard", headers=bearer(4)).json()
     assert dashboard["current_load"] == 1
+    assert dashboard["planned_load"] == 1
     assert dashboard["available_places"] == 4
     assert approve(client, bearer).status_code == 409
 
@@ -218,12 +219,14 @@ def test_head_dashboard_and_lists_do_not_leak_other_department(client, bearer):
     assert client.get("/academic-periods", headers=bearer(1)).json()[0]["id"] == 1
 
 
-def test_assigned_topic_cannot_be_reserved_by_another_student(client, bearer, sessions):
+def test_full_personal_topic_rejects_later_application(client, bearer, sessions):
     assert approve(client, bearer).status_code == 200
     with sessions() as db:
         db.get(Student, 2).department_id = 1
         db.commit()
-    assert client.post("/topics/1/applications", json={}, headers=bearer(5)).status_code == 409
+    response = client.post("/topics/1/applications", json={}, headers=bearer(5))
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Тема уже закреплена за другим студентом"
     topics = client.get("/topics", headers=bearer(5)).json()
     topic = next(topic for topic in topics if topic["id"] == 1)
     assert topic["status"] == "published"
@@ -256,6 +259,43 @@ def test_supervisor_requests_topic_deletion_and_head_rejects(client, bearer, ses
     with sessions() as db:
         request = db.get(TopicDeletionRequest, request_id)
         assert request.status == TopicDeletionRequestStatus.REJECTED
+
+
+def test_capacity_reduction_requires_explicit_unassignment(client, bearer, sessions):
+        with sessions() as db:
+            db.get(Topic, 1).max_students = 2
+            db.get(Student, 2).department_id = 1
+            db.commit()
+        assert approve(client, bearer).status_code == 200
+        application = client.post("/topics/1/applications", json={}, headers=bearer(5))
+        assert application.status_code == 201, application.text
+        approved = client.patch(
+            f"/reservations/{application.json()['id']}/approve", json={}, headers=bearer(4)
+        )
+        assert approved.status_code == 200, approved.text
+        with sessions() as db:
+            assignment_id = db.scalar(
+                select(Assignment.id).where(Assignment.student_id == 2)
+            )
+
+        reduced = client.patch(
+            "/topics/1/capacity", json={"max_students": 1}, headers=bearer(2)
+        )
+        assert reduced.status_code == 409
+        assert reduced.json()["detail"]["code"] == "capacity_below_active_assignments"
+        reduced = client.patch(
+            "/topics/1/capacity",
+            json={
+                "max_students": 1,
+                "assignment_ids_to_cancel": [assignment_id],
+                "cancellation_comment": "Student moved to another topic",
+            },
+            headers=bearer(2),
+        )
+        assert reduced.status_code == 200, reduced.text
+        assert reduced.json()["active_assignment_count"] == 1
+        with sessions() as db:
+            assert db.get(Assignment, assignment_id).status == "cancelled"
 
 
 def test_head_approves_topic_deletion_and_archives_topic(client, bearer, sessions):

@@ -237,11 +237,13 @@ def test_expiration_is_persisted_even_when_decision_fails(client, bearer, sessio
 
 
 @pytest.mark.parametrize(
-    "constraint", ["student_active", "topic_completed", "reservation_exclusive", "progress_range"]
+    "constraint", ["student_active", "student_topic_active", "progress_range"]
 )
 def test_database_guards_rollback_conflicting_writes(sessions, constraint):
     with sessions() as db:
-        if constraint == "reservation_exclusive":
+        if constraint == "student_topic_active":
+            db.add(Application(student_id=3, topic_id=1, status=ApplicationStatus.PENDING))
+            db.commit()
             db.add(Application(student_id=3, topic_id=1, status=ApplicationStatus.PENDING))
         elif constraint == "progress_range":
             db.add(
@@ -254,46 +256,39 @@ def test_database_guards_rollback_conflicting_writes(sessions, constraint):
                 )
             )
         else:
-            first_status = (
-                AssignmentStatus.ACTIVE
-                if constraint == "student_active"
-                else AssignmentStatus.COMPLETED
-            )
             db.add(
                 Assignment(
                     student_id=1,
                     topic_id=1,
                     supervisor_id=2,
-                    status=first_status,
+                    status=AssignmentStatus.ACTIVE,
                     assigned_at=datetime.now(UTC),
                 )
             )
             db.commit()
             db.add(
                 Assignment(
-                    student_id=1 if constraint == "student_active" else 3,
-                    topic_id=2 if constraint == "student_active" else 1,
+                    student_id=1,
+                    topic_id=2,
                     supervisor_id=2,
                     assigned_at=datetime.now(UTC),
                 )
             )
         error_fragment = {
             "student_active": "assignments.student_id",
-            "topic_completed": "assignments.topic_id",
-            "reservation_exclusive": "applications.topic_id",
+            "student_topic_active": "applications.student_id",
             "progress_range": "assignment_progress_percent_range",
         }[constraint]
         if db.get_bind().dialect.name == "postgresql":
             error_fragment = {
                 "student_active": "uq_assignments_student_id_active",
-                "topic_completed": "uq_assignments_topic_not_cancelled",
-                "reservation_exclusive": "uq_applications_topic_id_active",
+                "student_topic_active": "uq_applications_student_id_topic_id_active",
                 "progress_range": "assignment_progress_percent_range",
             }[constraint]
         with pytest.raises(IntegrityError, match=error_fragment):
             db.commit()
         db.rollback()
-        expected = 1 if constraint in ("student_active", "topic_completed") else 0
+        expected = 1 if constraint == "student_active" else 0
         assert db.scalar(select(func.count()).select_from(Assignment)) == expected
 
 

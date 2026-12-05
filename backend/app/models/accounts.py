@@ -23,7 +23,7 @@ from backend.app.models.enums import UserRole, db_enum
 
 if TYPE_CHECKING:
     from backend.app.models.misc import Notification
-    from backend.app.models.refs import Department, StudyGroup
+    from backend.app.models.refs import Department, StudyGroup, TeacherStudyGroup
     from backend.app.models.topic import Topic
     from backend.app.models.workflow import Application, Assignment
 
@@ -168,6 +168,9 @@ class Teacher(IdMixin, TimestampMixin, Base):
     department: Mapped[Department] = relationship(back_populates="teachers")
     topics: Mapped[list[Topic]] = relationship(back_populates="supervisor")
     assignments: Mapped[list[Assignment]] = relationship(back_populates="supervisor")
+    group_scopes: Mapped[list[TeacherStudyGroup]] = relationship(
+        back_populates="teacher", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Teacher id={self.id}>"

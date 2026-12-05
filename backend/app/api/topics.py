@@ -12,13 +12,22 @@ from backend.app.schemas.management import (
     TopicDeletionRequestCreate,
     TopicDeletionRequestResponse,
 )
-from backend.app.schemas.topic import TopicCreate, TopicResponse, TopicStatusUpdate
+from backend.app.schemas.topic import (
+    TopicCapacityUpdate,
+    TopicCreate,
+    TopicResponse,
+    TopicStatusUpdate,
+    TopicUpdate,
+)
 from backend.app.services.application import create_application
 from backend.app.services.topic import (
     create_topic,
     get_topic,
     list_visible_topics,
     moderate_topic,
+    resubmit_returned_topic,
+    update_returned_topic,
+    update_topic_capacity,
 )
 from backend.app.services.topic_deletion import (
     create_topic_deletion_request,
@@ -79,6 +88,33 @@ def update_status(
 ) -> TopicResponse:
     """Moderate a topic in the moderator's department."""
     return moderate_topic(db, actor, topic_id, data)
+
+
+@router.patch("/{topic_id}", response_model=TopicResponse)
+def edit_returned_topic(
+    topic_id: int, data: TopicUpdate, db: DbSession, actor: TopicManager
+) -> TopicResponse:
+    """Edit a topic explicitly returned by the department for changes."""
+    return update_returned_topic(db, actor, topic_id, data)
+
+
+@router.post("/{topic_id}/submit", response_model=TopicResponse)
+def submit_returned_topic(
+    topic_id: int, db: DbSession, actor: TopicManager
+) -> TopicResponse:
+    """Resubmit an edited topic to the department moderation queue."""
+    return resubmit_returned_topic(db, actor, topic_id)
+
+
+@router.patch("/{topic_id}/capacity", response_model=TopicResponse)
+def change_topic_capacity(
+    topic_id: int,
+    data: TopicCapacityUpdate,
+    db: DbSession,
+    actor: TopicManager,
+) -> TopicResponse:
+    """Change available seats without silently invalidating active assignments."""
+    return update_topic_capacity(db, actor, topic_id, data)
 
 
 @router.post(

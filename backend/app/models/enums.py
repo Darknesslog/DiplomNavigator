@@ -50,6 +50,7 @@ class TopicStatus(StrEnum):
 
     DRAFT = "draft"
     PUBLISHED = "published"
+    CHANGES_REQUESTED = "changes_requested"
     REJECTED = "rejected"
     ARCHIVED = "archived"
 
@@ -114,6 +115,9 @@ class NotificationKind(StrEnum):
     TOPIC_DELETION_APPROVED = "topic_deletion_approved"
     TOPIC_DELETION_REJECTED = "topic_deletion_rejected"
     ASSIGNMENT_PROGRESS_UPDATED = "assignment_progress_updated"
+    SUPERVISOR_LIMIT_CHANGED = "supervisor_limit_changed"
+    SUPERVISOR_LOAD_WARNING = "supervisor_load_warning"
+    ASSIGNMENT_CANCELLED = "assignment_cancelled"
 
 
 def db_enum(enum_cls: type[StrEnum], name: str, length: int = 32) -> Enum:

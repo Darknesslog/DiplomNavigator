@@ -48,13 +48,6 @@ class Application(IdMixin, TimestampMixin, Base):
             postgresql_where=text("status IN ('pending', 'approved')"),
             sqlite_where=text("status IN ('pending', 'approved')"),
         ),
-        Index(
-            "uq_applications_topic_id_active",
-            "topic_id",
-            unique=True,
-            postgresql_where=text("status IN ('pending', 'approved')"),
-            sqlite_where=text("status IN ('pending', 'approved')"),
-        ),
         Index("ix_applications_status", "status"),
         Index(
             "ix_applications_expires_at_pending",
@@ -187,13 +180,6 @@ class Assignment(IdMixin, TimestampMixin, Base):
             unique=True,
             postgresql_where=text("status = 'active'"),
             sqlite_where=text("status = 'active'"),
-        ),
-        Index(
-            "uq_assignments_topic_not_cancelled",
-            "topic_id",
-            unique=True,
-            postgresql_where=text("status <> 'cancelled'"),
-            sqlite_where=text("status <> 'cancelled'"),
         ),
         CheckConstraint(
             "progress_percent BETWEEN 0 AND 100", name="assignment_progress_percent_range"

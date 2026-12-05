@@ -6,9 +6,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    SmallInteger,
     String,
     Text,
     text,
@@ -43,6 +45,7 @@ class Topic(IdMixin, TimestampMixin, Base):
 
     __tablename__ = "topics"
     __table_args__ = (
+        CheckConstraint("max_students > 0", name="topic_max_students_positive"),
         Index("ix_topics_period_id_status", "period_id", "status"),
         {"comment": "Темы выпускных квалификационных работ"},
     )
@@ -79,6 +82,13 @@ class Topic(IdMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(
         Text, nullable=False, comment="Описание, задачи, ожидаемый результат"
     )
+    max_students: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        server_default="1",
+        comment="Максимальное число студентов, закрепляемых за темой",
+    )
+    last_moderation_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     category: Mapped[str | None] = mapped_column(String(100))
     program_code: Mapped[str | None] = mapped_column(
         ForeignKey("academic_programs.code", ondelete="RESTRICT"), index=True
@@ -87,7 +97,7 @@ class Topic(IdMixin, TimestampMixin, Base):
         db_enum(TopicStatus, "topic_status"),
         nullable=False,
         server_default="draft",
-        comment="draft / published / rejected / archived",
+        comment="draft / changes_requested / published / rejected / archived",
     )
     source: Mapped[TopicSource] = mapped_column(
         db_enum(TopicSource, "topic_source"),
@@ -134,10 +144,40 @@ class Topic(IdMixin, TimestampMixin, Base):
 
     @property
     def is_reserved(self) -> bool:
-        """Return whether the topic has an active or completed assignment."""
-        return any(
-            assignment.status != AssignmentStatus.CANCELLED for assignment in self.assignments
+        """Return whether all places on the topic are occupied."""
+        return self.active_assignment_count >= self.max_students
+
+    @property
+    def active_assignment_count(self) -> int:
+        """Return the number of students currently assigned to this topic."""
+        return sum(
+            assignment.status == AssignmentStatus.ACTIVE for assignment in self.assignments
         )
+
+    @property
+    def available_places(self) -> int:
+        """Return the remaining capacity without allowing a negative display value."""
+        return max(0, self.max_students - self.active_assignment_count)
+
+    @property
+    def planned_supervisor_load(self) -> int:
+        """Return this supervisor's planned capacity across open topic states."""
+        return sum(
+            topic.max_students
+            for topic in self.supervisor.topics
+            if topic.status
+            in (TopicStatus.DRAFT, TopicStatus.CHANGES_REQUESTED, TopicStatus.PUBLISHED)
+        )
+
+    @property
+    def supervisor_max_students(self) -> int:
+        """Expose the owning supervisor's current capacity limit."""
+        return self.supervisor.max_students
+
+    @property
+    def planned_load_exceeds_limit(self) -> bool:
+        """Flag a plan the department should review."""
+        return self.planned_supervisor_load > self.supervisor.max_students
 
 
 class TopicDeletionRequest(IdMixin, TimestampMixin, Base):

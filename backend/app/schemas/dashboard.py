@@ -33,8 +33,10 @@ class SupervisorWorkload(BaseModel):
     department_id: int
     department_name: str
     current_load: int = Field(ge=0)
+    planned_load: int = Field(ge=0)
     max_students: int = Field(ge=0)
     available_places: int = Field(ge=0)
+    planned_over_limit: bool
 
 
 class SupervisorDashboard(SupervisorWorkload):
@@ -52,6 +54,7 @@ class TopicCounts(BaseModel):
 
     draft: int = 0
     published: int = 0
+    changes_requested: int = 0
     rejected: int = 0
     archived: int = 0
 
@@ -67,5 +70,6 @@ class HeadDashboard(BaseModel):
     pending_applications: int = Field(ge=0)
     topics: TopicCounts
     current_load: int = Field(ge=0)
+    planned_load: int = Field(ge=0)
     max_students: int = Field(ge=0)
     available_places: int = Field(ge=0)
