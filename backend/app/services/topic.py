@@ -15,6 +15,8 @@ from backend.app.models import (
     Topic,
     TopicArchiveReason,
     TopicSource,
+    TopicStage,
+    TopicStageHistory,
     TopicStatus,
     User,
     UserRole,
@@ -90,7 +92,8 @@ def create_topic(db: Session, data: TopicCreate, actor: User) -> Topic:
 
     supervisor_id = topic_supervisor_id(actor, data)
     lock_participants(
-        db, actor,
+        db,
+        actor,
         student_ids=[data.proposed_by_student_id] if data.proposed_by_student_id else [],
         teacher_ids=[supervisor_id],
     )
@@ -128,6 +131,27 @@ def create_topic(db: Session, data: TopicCreate, actor: User) -> Topic:
         status=TopicStatus.PUBLISHED if is_published_company_topic else TopicStatus.DRAFT,
         published_at=now,
     )
+    for position, stage_data in enumerate(data.stages):
+        stage = TopicStage(
+            title=stage_data.title,
+            description=stage_data.description,
+            position=position,
+            due_at=stage_data.due_at,
+            created_by_user_id=actor.id,
+        )
+        stage.history.append(
+            TopicStageHistory(
+                action="created",
+                changed_by_user_id=actor.id,
+                after_data={
+                    "title": stage.title,
+                    "description": stage.description,
+                    "position": stage.position,
+                    "due_at": stage.due_at.isoformat(),
+                },
+            )
+        )
+        topic.stages.append(stage)
     db.add(topic)
     db.commit()
     db.refresh(topic)

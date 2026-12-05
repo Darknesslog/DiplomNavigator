@@ -24,6 +24,12 @@ from backend.app.models.enums import (
 from backend.app.models.misc import Attachment, Notification
 from backend.app.models.period import AcademicPeriod
 from backend.app.models.refs import AcademicProgram, Department, Faculty, StudyGroup, TeacherProgram
+from backend.app.models.stages import (
+    AssignmentStageProgress,
+    AssignmentStageSubmission,
+    TopicStage,
+    TopicStageHistory,
+)
 from backend.app.models.topic import Topic, TopicDeletionRequest
 from backend.app.models.workflow import (
     Application,
@@ -40,6 +46,8 @@ __all__ = [
     "ApplicationStatusHistory",
     "Assignment",
     "AssignmentProgressHistory",
+    "AssignmentStageProgress",
+    "AssignmentStageSubmission",
     "AssignmentStage",
     "AssignmentStatus",
     "Attachment",
@@ -59,6 +67,8 @@ __all__ = [
     "Topic",
     "TopicArchiveReason",
     "TopicDeletionRequest",
+    "TopicStage",
+    "TopicStageHistory",
     "TopicDeletionRequestStatus",
     "TopicSource",
     "TopicStatus",

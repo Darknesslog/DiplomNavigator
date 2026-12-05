@@ -97,7 +97,7 @@ def decide_application(
         locked_teacher = check_locked_assignment_capacity(db, rows)
         assignment = new_assignment(
             application.student_id,
-            application.topic_id,
+            topic,
             locked_teacher.id,
             actor.id,
             now,

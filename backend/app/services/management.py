@@ -106,7 +106,7 @@ def manually_assign(db: Session, actor: User, data: ManualAssignmentCreate) -> A
     )
     assignment = new_assignment(
         data.student_id,
-        topic.id,
+        topic,
         teacher.id,
         actor.id,
         now,

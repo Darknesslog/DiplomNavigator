@@ -24,6 +24,7 @@ from backend.app.models.enums import ApplicationStatus, AssignmentStage, Assignm
 if TYPE_CHECKING:
     from backend.app.models.accounts import Student, Teacher, User
     from backend.app.models.misc import Attachment
+    from backend.app.models.stages import AssignmentStageProgress
     from backend.app.models.topic import Topic
 
 
@@ -261,6 +262,30 @@ class Assignment(IdMixin, TimestampMixin, Base):
         back_populates="assignment",
         order_by=lambda: (AssignmentProgressHistory.changed_at, AssignmentProgressHistory.id),
     )
+    stage_progress: Mapped[list[AssignmentStageProgress]] = relationship(
+        back_populates="assignment",
+        cascade="all, delete-orphan",
+        order_by="AssignmentStageProgress.position, AssignmentStageProgress.id",
+    )
+
+    @property
+    def stage_count(self) -> int:
+        """Return the number of stages currently contributing to readiness."""
+        return sum(stage.is_included for stage in self.stage_progress)
+
+    @property
+    def completed_stage_count(self) -> int:
+        """Return the number of included stages accepted by the supervisor."""
+        return sum(
+            stage.is_included and stage.completed_at is not None for stage in self.stage_progress
+        )
+
+    @property
+    def readiness_percent(self) -> float | None:
+        """Calculate stage-based readiness; a work with no plan has no percentage."""
+        if self.stage_count == 0:
+            return None
+        return self.completed_stage_count * 100 / self.stage_count
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Assignment student={self.student_id} topic={self.topic_id}>"

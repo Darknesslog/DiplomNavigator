@@ -43,6 +43,9 @@ class AssignmentResponse(BaseModel):
     updated_at: datetime
     student: StudentSummary
     topic: TopicSummary
+    stage_count: int = Field(ge=0)
+    completed_stage_count: int = Field(ge=0)
+    readiness_percent: float | None = Field(default=None, ge=0, le=100)
 
     @computed_field
     @property

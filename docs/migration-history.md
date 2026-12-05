@@ -13,6 +13,8 @@
 | `c7e2f3a4b5c6` | `c6d1e2f3a4b5` | Align topic deletion request comments with ORM metadata. |
 | `d8f3a4b5c6d7` | `c7e2f3a4b5c6` | Persist progress changes and administrative admission revocations. |
 | `e9a4b5c6d7e8` | `d8f3a4b5c6d7` | Audit department changes atomically with the profile update. |
+| `1e0d1fb250d5` | `e9a4b5c6d7e8` | add academic programs to topics and cohorts |
+| `c0d820552090` | `1e0d1fb250d5` | add configurable thesis stages |
 
-Единственная вершина: `e9a4b5c6d7e8`.
+Единственная вершина: `c0d820552090`.
 Применение: `uv run alembic upgrade head`; проверка: `uv run alembic current`.

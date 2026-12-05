@@ -47,6 +47,7 @@ def assignment_query() -> Select[tuple[Assignment]]:
         selectinload(Assignment.student).selectinload(Student.group),
         selectinload(Assignment.topic),
         selectinload(Assignment.progress_history),
+        selectinload(Assignment.stage_progress),
     )
 
 

@@ -30,7 +30,9 @@ if TYPE_CHECKING:
     from backend.app.models.misc import Attachment
     from backend.app.models.period import AcademicPeriod
     from backend.app.models.refs import Department
+    from backend.app.models.stages import TopicStage
     from backend.app.models.workflow import Application, Assignment
+
 
 class Topic(IdMixin, TimestampMixin, Base):
     """Тема диплома, которую можно взять.
@@ -117,6 +119,11 @@ class Topic(IdMixin, TimestampMixin, Base):
         back_populates="topic", cascade="all, delete-orphan"
     )
     assignments: Mapped[list[Assignment]] = relationship(back_populates="topic")
+    stages: Mapped[list[TopicStage]] = relationship(
+        back_populates="topic",
+        cascade="all, delete-orphan",
+        order_by="TopicStage.position, TopicStage.id",
+    )
     attachments: Mapped[list[Attachment]] = relationship(back_populates="topic")
     deletion_requests: Mapped[list[TopicDeletionRequest]] = relationship(
         back_populates="topic", cascade="all, delete-orphan"

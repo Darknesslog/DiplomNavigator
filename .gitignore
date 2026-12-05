@@ -49,11 +49,14 @@ GEMINI.md
 !/docs/test-summary.md
 !/docs/architecture.md
 !/docs/workflow.md
+!/docs/ai-project-context.md
 !/docs/backend-review-appts.md
 !/docs/application-transactions.md
 !/docs/topic-department-contract.md
 !/docs/endpoint-traceability-matrix.md
 !/docs/frontend-integration.md
+!/docs/business-workflow-revision-2026-12-03.md
+!/docs/project-navigation.md
 !/docs/review/
 /docs/review/*
 !/docs/review/test_contract_probes.py

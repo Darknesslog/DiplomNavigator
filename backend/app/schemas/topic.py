@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validat
 
 from backend.app.models.enums import TopicArchiveReason, TopicSource, TopicStatus
 from backend.app.schemas.presentation import TOPIC_LABELS
+from backend.app.schemas.stages import TopicStageCreate
 
 
 class TopicCreate(BaseModel):
@@ -23,6 +24,7 @@ class TopicCreate(BaseModel):
     source: TopicSource = TopicSource.TEACHER
     company_name: str | None = Field(default=None, max_length=200)
     proposed_by_student_id: int | None = Field(default=None, gt=0)
+    stages: list[TopicStageCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_company_source(self) -> "TopicCreate":
@@ -77,7 +79,10 @@ class TopicResponse(BaseModel):
     @property
     def status_label(self) -> str:
         """Display a localized label while preserving the existing status enum."""
-        if self.status == TopicStatus.ARCHIVED and self.archive_reason == TopicArchiveReason.COMPLETED:
+        if (
+            self.status == TopicStatus.ARCHIVED
+            and self.archive_reason == TopicArchiveReason.COMPLETED
+        ):
             return "В архиве (завершена)"
         if self.status == TopicStatus.PUBLISHED and self.is_reserved:
             return "Занята"
