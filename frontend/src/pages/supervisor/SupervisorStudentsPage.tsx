@@ -1,3 +1,4 @@
+import { WorkComments } from '../../shared/WorkComments';
 import { AssignmentStages } from '../../shared/AssignmentStages';
 import { SupervisorSearch } from "./SupervisorSearch";
 import { SupervisorStats } from "./SupervisorStats";
@@ -365,6 +366,7 @@ function Profile({
             </button>
           </div>
         </div>
+        <WorkComments key={s.assignmentId} assignmentId={s.assignmentId} canWrite />
         <AssignmentStages key={s.assignmentId} assignmentId={s.assignmentId}
           supervisor active={s.status !== "completed"} />
         <div className="ss-progress">

@@ -39,6 +39,7 @@ from backend.app.models import (
     TopicStatus,
     User,
     UserRole,
+    WorkComment,
 )
 from backend.app.security import hash_password
 from backend.tests.constants import PASSWORD, TEST_SECRET
@@ -84,6 +85,7 @@ def sqlite_sessions(encoded_password: str, monkeypatch) -> Iterator[sessionmaker
         Application.__table__,
         ApplicationStatusHistory.__table__,
         Assignment.__table__,
+        WorkComment.__table__,
         AssignmentProgressHistory.__table__,
         TopicStage.__table__,
         TopicStageHistory.__table__,
