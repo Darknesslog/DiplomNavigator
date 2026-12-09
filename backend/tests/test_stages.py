@@ -98,6 +98,12 @@ def test_assignment_submission_is_not_readiness_until_supervisor_accepts(client,
     assert after_acceptance.json()["completed_stage_count"] == 1
 
 
+    archived = client.delete(f"/topics/1/stages/{stage_id}", headers=bearer(4))
+    assert archived.status_code == 204
+    retained = client.get("/works/1/stages", headers=bearer(3)).json()
+    assert retained["readiness_percent"] == 100
+    assert retained["stages"][0]["is_included"] is True
+
 def test_assignment_without_a_stage_plan_has_no_readiness_percentage(client, bearer):
     approved = client.patch("/reservations/1/approve", json={}, headers=bearer(4))
     assert approved.status_code == 200

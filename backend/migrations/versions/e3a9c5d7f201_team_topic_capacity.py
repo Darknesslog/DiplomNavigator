@@ -1,7 +1,7 @@
 """Support team-topic capacity and repeatable topic applications.
 
 Revision ID: e3a9c5d7f201
-Revises: d8f3a4b5c6d7
+Revises: c0d820552090
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "e3a9c5d7f201"
-down_revision: tuple[str, str] = ("c0d820552090", "d8f3a4b5c6d7")
+down_revision: str = "c0d820552090"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -45,7 +45,7 @@ def upgrade() -> None:
         "topic_max_students_positive", "topics", "max_students > 0"
     )
     with op.batch_alter_table("topics") as batch:
-        batch.drop_constraint("ck_topics_topic_status", type_="check")
+        batch.drop_constraint(op.f("ck_topics_topic_status"), type_="check")
         batch.create_check_constraint(
             "topic_status",
             "status IN ('draft', 'published', 'changes_requested', 'rejected', 'archived')",
@@ -65,21 +65,21 @@ def downgrade() -> None:
         sqlite_where=sa.text("status IN ('pending', 'approved')"),
     )
     op.create_index(
-        "uq_assignments_topic_id_active",
+        "uq_assignments_topic_not_cancelled",
         "assignments",
         ["topic_id"],
         unique=True,
-        postgresql_where=sa.text("status = 'active'"),
-        sqlite_where=sa.text("status = 'active'"),
+        postgresql_where=sa.text("status <> 'cancelled'"),
+        sqlite_where=sa.text("status <> 'cancelled'"),
     )
     with op.batch_alter_table("topics") as batch:
-        batch.drop_constraint("ck_topics_topic_status", type_="check")
+        batch.drop_constraint(op.f("ck_topics_topic_status"), type_="check")
         batch.create_check_constraint(
             "topic_status",
             "status IN ('draft', 'published', 'rejected', 'archived')",
         )
     op.drop_constraint(
-        "ck_topics_topic_topic_max_students_positive", "topics", type_="check"
+        op.f("ck_topics_topic_max_students_positive"), "topics", type_="check"
     )
     op.drop_column("topics", "last_moderation_comment")
     op.drop_column("topics", "max_students")

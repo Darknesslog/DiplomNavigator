@@ -210,7 +210,8 @@ def archive_topic_stage(db: Session, actor: User, topic_id: int, stage_id: int) 
     assignments = _active_assignments(db, topic.id)
     progress_rows = _progress_for_stage(db, [row.id for row in assignments], stage.id)
     for progress in progress_rows:
-        progress.is_included = False
+        if progress.completed_at is None:
+            progress.is_included = False
     commit_workflow(db)
 
 
