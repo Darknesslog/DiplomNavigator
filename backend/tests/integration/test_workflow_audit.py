@@ -131,7 +131,7 @@ def test_approval_guards_preserve_pending_application(client, bearer, sessions, 
 def test_manual_assignment_rules(client, bearer, sessions, case, actor, expected):
     free_topic(sessions)
     topic_id = 1 if case == "pending" else 2
-    student_id = 999 if case == "student_missing" else 4
+    student_id = {"student_missing": 999, "pending": 1}.get(case, 4)
     if case == "draft":
         with sessions() as db:
             db.get(Topic, 2).status = TopicStatus.DRAFT

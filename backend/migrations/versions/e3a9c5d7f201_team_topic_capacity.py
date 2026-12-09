@@ -55,6 +55,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    conflicts = op.get_bind().scalar(sa.text(
+        "SELECT EXISTS (SELECT 1 FROM assignments WHERE status <> 'cancelled' "
+        "GROUP BY topic_id HAVING COUNT(*) > 1)"
+    ))
+    if conflicts:
+        raise RuntimeError(
+            "Downgrade blocked: multiple non-cancelled assignments share a topic. "
+            "All assignments are preserved."
+        )
     op.drop_table("teacher_study_groups")
     op.create_index(
         "uq_applications_topic_id_active",

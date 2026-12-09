@@ -41,6 +41,49 @@ def application_deadline(created_at: datetime) -> datetime:
     return created_at + timedelta(minutes=config.APPLICATION_DECISION_TIMEOUT_MINUTES)
 
 
+def _expiration_recipients(db: Session, candidates) -> dict[int, set[int]]:
+    teacher_rows = list(
+        db.execute(
+            select(Teacher.id, Teacher.user_id, Teacher.department_id, User.role)
+            .join(User, Teacher.user_id == User.id)
+            .where(
+                Teacher.department_id.in_(
+                    {row.department_id for row in candidates if row.department_id is not None}
+                ),
+                User.role.in_((UserRole.NAUCHRUK, UserRole.ZAVKAF)),
+                User.is_active.is_(True),
+            )
+        )
+    )
+    teacher_by_id = {row.id: row for row in teacher_rows}
+    scopes: dict[int, set[int]] = {}
+    for teacher_id, group_id in db.execute(
+        select(TeacherStudyGroup.teacher_id, TeacherStudyGroup.study_group_id).where(
+            TeacherStudyGroup.teacher_id.in_(teacher_by_id)
+        )
+    ):
+        scopes.setdefault(teacher_id, set()).add(group_id)
+    by_department: dict[int, list] = {}
+    for teacher in teacher_rows:
+        by_department.setdefault(teacher.department_id, []).append(teacher)
+    recipients_by_application: dict[int, set[int]] = {}
+    for row in candidates:
+        owner = teacher_by_id.get(row.supervisor_id)
+        department_id = row.department_id or (owner.department_id if owner else None)
+        recipients = {row.user_id}
+        if owner is not None:
+            recipients.add(owner.user_id)
+        for teacher in by_department.get(department_id, []):
+            if teacher.role == UserRole.ZAVKAF or teacher.role == UserRole.NAUCHRUK and (
+                teacher.id == row.supervisor_id
+                or not scopes.get(teacher.id)
+                or row.group_id in scopes[teacher.id]
+            ):
+                recipients.add(teacher.user_id)
+        recipients_by_application[row.id] = recipients
+    return recipients_by_application
+
+
 def expire_locked_application(
     db: Session,
     application: Application,
@@ -79,7 +122,16 @@ def expire_locked_application(
             is_read=False,
         )
     )
-    for user_id in recipient_user_ids or set():
+    if recipient_user_ids is None:
+        candidate = db.execute(
+            select(Application.id, Student.user_id, Student.group_id,
+                   Topic.department_id, Topic.supervisor_id)
+            .join(Student, Application.student_id == Student.id)
+            .join(Topic, Application.topic_id == Topic.id)
+            .where(Application.id == application.id)
+        ).one()
+        recipient_user_ids = _expiration_recipients(db, [candidate])[application.id]
+    for user_id in sorted(recipient_user_ids - {application.student.user_id}):
         db.add(
             Notification(
                 user_id=user_id,
@@ -122,45 +174,7 @@ def expire_overdue_applications(db: Session, now: datetime | None = None) -> int
     )
     if not candidates:
         return 0
-    teacher_rows = list(
-        db.execute(
-            select(Teacher.id, Teacher.user_id, Teacher.department_id, User.role)
-            .join(User, Teacher.user_id == User.id)
-            .where(
-                Teacher.department_id.in_(
-                    {row.department_id for row in candidates if row.department_id is not None}
-                ),
-                User.role.in_((UserRole.NAUCHRUK, UserRole.ZAVKAF)),
-                User.is_active.is_(True),
-            )
-        )
-    )
-    teacher_by_id = {row.id: row for row in teacher_rows}
-    scopes: dict[int, set[int]] = {}
-    for teacher_id, group_id in db.execute(
-        select(TeacherStudyGroup.teacher_id, TeacherStudyGroup.study_group_id).where(
-            TeacherStudyGroup.teacher_id.in_(teacher_by_id)
-        )
-    ):
-        scopes.setdefault(teacher_id, set()).add(group_id)
-    by_department: dict[int, list] = {}
-    for teacher in teacher_rows:
-        by_department.setdefault(teacher.department_id, []).append(teacher)
-    recipients_by_application: dict[int, set[int]] = {}
-    for row in candidates:
-        owner = teacher_by_id.get(row.supervisor_id)
-        department_id = row.department_id or (owner.department_id if owner else None)
-        recipients = {row.user_id}
-        if owner is not None:
-            recipients.add(owner.user_id)
-        for teacher in by_department.get(department_id, []):
-            if teacher.role == UserRole.ZAVKAF or teacher.role == UserRole.NAUCHRUK and (
-                teacher.id == row.supervisor_id
-                or not scopes.get(teacher.id)
-                or row.group_id in scopes[teacher.id]
-            ):
-                recipients.add(teacher.user_id)
-        recipients_by_application[row.id] = recipients
+    recipients_by_application = _expiration_recipients(db, candidates)
     locked_user_ids = set(
         db.scalars(
             select(User.id)
