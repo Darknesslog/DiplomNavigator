@@ -1,3 +1,4 @@
+import { WorkFiles } from '../../shared/WorkFiles';
 import { WorkComments } from '../../shared/WorkComments';
 import { ArrowRight, Bell, Check } from 'lucide-react';
 import type { StudentData } from '../../entities/student/student';
@@ -14,6 +15,7 @@ export function StudentWorkPage({ data, navigate }: {
     const current = data.stages.find(s => s.status === 'current');
     return <>
         <Heading title="Моя работа"/>
+        {work && <WorkFiles key={work.id} assignmentId={work.id} upload />}
         {work && <WorkComments key={work.id} assignmentId={work.id} canWrite={false} />}
         {!topic ? <div className="st-card st-empty">Тема ещё не закреплена
             <button className="st-outline" onClick={() => navigate('catalog')}>Каталог тем

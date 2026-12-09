@@ -13,6 +13,8 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
+    LargeBinary,
     String,
     Text,
     text,
@@ -38,7 +40,7 @@ class Attachment(IdMixin, TimestampMixin, Base):
     __tablename__ = "attachments"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(topic_id, application_id) = 1",
+            "num_nonnulls(topic_id, application_id, assignment_id) = 1",
             name="exactly_one_owner",
         ),
         Index("ix_attachments_topic_id", "topic_id"),
@@ -54,6 +56,7 @@ class Attachment(IdMixin, TimestampMixin, Base):
         nullable=True,
         comment="Заявка-владелец файла",
     )
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("assignments.id"), index=True)
     original_name: Mapped[str] = mapped_column(
         String(255), nullable=False, comment="Имя файла, которое видел пользователь"
     )
@@ -68,6 +71,15 @@ class Attachment(IdMixin, TimestampMixin, Base):
 
     topic: Mapped[Topic | None] = relationship(back_populates="attachments")
     application: Mapped[Application | None] = relationship(back_populates="attachments")
+
+
+class AttachmentChunk(Base):
+    """Bytes stored transactionally with the attachment metadata."""
+
+    __tablename__ = "attachment_chunks"
+    attachment_id: Mapped[int] = mapped_column(ForeignKey("attachments.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Notification(IdMixin, Base):

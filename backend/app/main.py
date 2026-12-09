@@ -12,6 +12,7 @@ from backend.app.api.stages import router as stages_router
 from backend.app.api.supervisor import router as supervisor_router
 from backend.app.api.topics import router as topics_router
 from backend.app.api.work_comments import router as comments_router
+from backend.app.api.work_files import router as files_router
 from backend.app.api.workflows import router as workflows_router
 from backend.app.config import ENVIRONMENT
 
@@ -42,6 +43,7 @@ app.include_router(read_models_router)
 app.include_router(workflows_router)
 app.include_router(stages_router)
 app.include_router(comments_router)
+app.include_router(files_router)
 
 
 @app.get("/health", tags=["service"])
