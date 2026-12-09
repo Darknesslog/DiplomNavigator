@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from backend.app.models import (
     AssignmentStageProgress,
+    Notification,
     Student,
     Topic,
     TopicStage,
@@ -262,6 +263,14 @@ def test_team_deadlines_and_accepted_stage_are_individual(client, bearer, sessio
         assert client.patch(path + "/deadline", headers=bearer(user), json=due).status_code in (403, 404)
     for user in (2, 4):
         assert client.patch(path + "/deadline", headers=bearer(user), json=due).status_code == 200
+    with sessions() as db:
+        notices = db.scalars(select(Notification).where(Notification.kind == "stage_deadline_changed")).all()
+        assert sorted(row.user_id for row in notices) == [3, 4]
+    supervisor_due = {"due_at": "2027-02-02T10:00:00Z"}
+    assert client.patch(path + "/deadline", headers=bearer(4), json=supervisor_due).status_code == 200
+    with sessions() as db:
+        notices = db.scalars(select(Notification).where(Notification.kind == "stage_deadline_changed")).all()
+        assert sorted(row.user_id for row in notices) == [3, 3, 4]
     shared = {"title": "Design", "due_at": "2027-03-01T10:00:00Z", "position": 0}
     assert client.put(f"/topics/1/stages/{stage}", headers=bearer(4), json=shared).status_code == 200
 
@@ -269,7 +278,7 @@ def test_team_deadlines_and_accepted_stage_are_individual(client, bearer, sessio
         plan = client.get(f"/works/{work}/stages", headers=bearer(user)).json()
         return next(s for s in plan["stages"] if s["topic_stage_id"] == stage), plan["readiness_percent"]
 
-    assert snapshot(1, 3)[0]["due_at"].startswith("2027-02-01")
+    assert snapshot(1, 3)[0]["due_at"].startswith("2027-02-02")
     assert snapshot(2, 9)[0]["due_at"].startswith("2027-03-01")
     sent = client.post(path + "/submissions", headers=bearer(3), json={"comment": "Department email"})
     receipt = path + f"/submissions/{sent.json()['id']}/receipt"

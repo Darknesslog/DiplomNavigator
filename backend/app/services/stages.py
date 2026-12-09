@@ -18,12 +18,14 @@ from backend.app.models import (
     User,
     UserRole,
 )
+from backend.app.models.enums import NotificationKind
 from backend.app.schemas.stages import TopicStageCreate, TopicStageUpdate
 from backend.app.services.accounts import check_department_scope
 from backend.app.services.locking import lock_participants, lock_topic
+from backend.app.services.notifications import record_notification
 from backend.app.services.profiles import require_supervisor_profile
 from backend.app.services.topic import check_topic_scope, get_topic
-from backend.app.services.workflow import commit_workflow, workflow_now
+from backend.app.services.workflow import as_utc, commit_workflow, workflow_now
 
 
 def _stage_data(stage: TopicStage) -> dict[str, object]:
@@ -293,6 +295,18 @@ def change_individual_deadline(
     progress = rows[0]
     if progress.completed_at is not None:
         raise HTTPException(status_code=409, detail="Accepted stage is closed")
+    if progress.individual_due_at is not None and as_utc(progress.individual_due_at) == as_utc(due_at):
+        return progress
+    recipients = {assignment.student.user_id}
+    if actor.role == UserRole.ZAVKAF:
+        recipients.add(assignment.supervisor.user_id)
+    for user_id in sorted(recipients):
+        record_notification(
+            db, user_id=user_id, kind=NotificationKind.STAGE_DEADLINE_CHANGED,
+            title="Изменён индивидуальный срок этапа", body=progress.title,
+            payload={"assignment_id": assignment.id, "stage_id": stage_id, "due_at": due_at.isoformat()},
+            created_at=workflow_now(db),
+        )
     progress.topic_stage.history.append(TopicStageHistory(
         action="updated",
         changed_by_user_id=actor.id,

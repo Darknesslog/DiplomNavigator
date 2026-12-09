@@ -117,6 +117,7 @@ class NotificationKind(StrEnum):
     ASSIGNMENT_PROGRESS_UPDATED = "assignment_progress_updated"
     SUPERVISOR_LIMIT_CHANGED = "supervisor_limit_changed"
     SUPERVISOR_LOAD_WARNING = "supervisor_load_warning"
+    STAGE_DEADLINE_CHANGED = "stage_deadline_changed"
     ASSIGNMENT_CANCELLED = "assignment_cancelled"
 
 
