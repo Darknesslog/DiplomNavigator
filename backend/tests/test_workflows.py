@@ -290,3 +290,14 @@ def test_supervisor_cannot_request_another_supervisors_topic_deletion(client, be
         headers=bearer(6),
     )
     assert response.status_code == 403
+
+def test_read_receipt_belongs_to_recipient_and_survives_retries(client, bearer):
+    assert approve(client, bearer).status_code == 200
+    item = client.get("/notifications", headers=bearer(3)).json()[0]
+    endpoint = f"/notifications/{item['id']}/read"
+    assert client.patch(endpoint, headers=bearer(5)).status_code == 404
+    assert client.get("/notifications", headers=bearer(3)).json()[0]["read_at"] is None
+    first = client.patch(endpoint, headers=bearer(3)).json()
+    assert first["is_read"] and first["read_at"]
+    assert client.patch(endpoint, headers=bearer(3)).json()["read_at"] == first["read_at"]
+    assert client.get("/notifications", headers=bearer(3)).json()[0] == first

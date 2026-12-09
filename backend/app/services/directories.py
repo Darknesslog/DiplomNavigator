@@ -1,6 +1,7 @@
 """Read-only directory and recipient queries used by lightweight HTTP routes."""
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from backend.app.models import AcademicPeriod, Notification, StudyGroup
@@ -18,6 +19,19 @@ def recipient_notifications(
             .limit(limit)
         )
     )
+
+
+def mark_notification_read(db: Session, user_id: int, notification_id: int) -> Notification:
+    row = db.scalar(
+        update(Notification)
+        .where(Notification.id == notification_id, Notification.user_id == user_id)
+        .values(is_read=True, read_at=func.coalesce(Notification.read_at, func.now()))
+        .returning(Notification)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    db.commit()
+    return row
 
 
 def study_groups(db: Session, offset: int, limit: int) -> list[StudyGroup]:
