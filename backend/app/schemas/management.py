@@ -95,6 +95,7 @@ class NotificationResponse(BaseModel):
     body: str | None
     payload: dict[str, Any] | None
     is_read: bool
+    read_at: datetime | None
     created_at: datetime
 
 

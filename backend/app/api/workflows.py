@@ -139,6 +139,14 @@ def cancel_work_assignment(
     )
 
 
+@router.patch("/notifications/{notification_id}/read", response_model=NotificationResponse)
+def mark_notification_read(
+    notification_id: int, db: DbSession, actor: CurrentUser
+) -> NotificationResponse:
+    row = directories.mark_notification_read(db, actor.id, notification_id)
+    return NotificationResponse.model_validate(row)
+
+
 @router.get("/notifications", response_model=list[NotificationResponse])
 def my_notifications(
     db: DbSession,
