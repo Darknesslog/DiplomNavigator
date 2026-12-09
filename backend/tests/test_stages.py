@@ -6,6 +6,8 @@ from sqlalchemy import select
 
 from backend.app.models import (
     AssignmentStageProgress,
+    Student,
+    Topic,
     TopicStage,
     TopicStageHistory,
 )
@@ -85,6 +87,14 @@ def test_assignment_submission_is_not_readiness_until_supervisor_accepts(client,
     assert before_acceptance.json()["readiness_percent"] == 0
     assert before_acceptance.json()["stages"][0]["completed_at"] is None
 
+    accept_path = f"/works/1/stages/{stage_id}/accept"
+    assert client.post(accept_path, headers=bearer(4), json={}).status_code == 409
+    receipt = f"/works/1/stages/{stage_id}/submissions/{submitted.json()['id']}/receipt"
+    assert client.put(receipt, headers=bearer(6)).status_code == 404
+    confirmed = client.put(receipt, headers=bearer(4)).json()
+    assert confirmed["received_by_user_id"] == 4
+    assert client.put(receipt, headers=bearer(4)).json()["received_at"] == confirmed["received_at"]
+    assert client.get("/works/1/stages", headers=bearer(3)).json()["readiness_percent"] == 0
     accepted = client.post(
         f"/works/1/stages/{stage_id}/accept",
         headers=bearer(4),
@@ -227,7 +237,46 @@ def test_stage_actions_enforce_assignment_scope_and_submission_before_acceptance
         client.post(
             f"/works/1/stages/{stage_id}/submissions",
             headers=bearer(5),
-            json={},
+            json={"comment": "External handoff"},
         ).status_code
         == 404
     )
+
+
+def test_team_deadlines_and_accepted_stage_are_individual(client, bearer, sessions):
+    stage = add_stage(sessions)
+    add_stage(sessions, title="Prototype")
+    with sessions() as db:
+        db.get(Topic, 1).max_students = 2
+        db.get(Student, 4).department_id = 1
+        db.commit()
+    assert client.patch("/reservations/1/approve", headers=bearer(4), json={}).status_code == 200
+    second = client.post("/topics/1/applications", headers=bearer(9), json={})
+    assert second.status_code == 201, second.text
+    decision = f"/reservations/{second.json()['id']}/approve"
+    assert client.patch(decision, headers=bearer(4), json={}).status_code == 200
+
+    path = f"/works/1/stages/{stage}"
+    due = {"due_at": "2027-02-01T10:00:00Z"}
+    for user in (3, 6, 7):
+        assert client.patch(path + "/deadline", headers=bearer(user), json=due).status_code in (403, 404)
+    for user in (2, 4):
+        assert client.patch(path + "/deadline", headers=bearer(user), json=due).status_code == 200
+    shared = {"title": "Design", "due_at": "2027-03-01T10:00:00Z", "position": 0}
+    assert client.put(f"/topics/1/stages/{stage}", headers=bearer(4), json=shared).status_code == 200
+
+    def snapshot(work, user):
+        plan = client.get(f"/works/{work}/stages", headers=bearer(user)).json()
+        return next(s for s in plan["stages"] if s["topic_stage_id"] == stage), plan["readiness_percent"]
+
+    assert snapshot(1, 3)[0]["due_at"].startswith("2027-02-01")
+    assert snapshot(2, 9)[0]["due_at"].startswith("2027-03-01")
+    sent = client.post(path + "/submissions", headers=bearer(3), json={"comment": "Department email"})
+    receipt = path + f"/submissions/{sent.json()['id']}/receipt"
+    assert client.put(receipt, headers=bearer(4)).status_code == 200
+    assert client.post(path + "/accept", headers=bearer(4), json={}).status_code == 200
+    assert snapshot(1, 3)[1] == 50
+    assert snapshot(2, 9)[1] == 0
+    assert client.delete(f"/topics/1/stages/{stage}", headers=bearer(4)).status_code == 204
+    assert snapshot(1, 3)[1] == 50
+    assert snapshot(2, 9)[0]["is_included"] is False

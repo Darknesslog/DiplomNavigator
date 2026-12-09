@@ -1,5 +1,7 @@
 """Topic stage-plan management and per-student submission/review operations."""
 
+from datetime import datetime
+
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -173,7 +175,8 @@ def update_topic_stage(
         if progress.is_included and progress.completed_at is None:
             progress.title = stage.title
             progress.description = stage.description
-            progress.due_at = stage.due_at
+            if progress.individual_due_at is None:
+                progress.due_at = stage.due_at
             progress.position = stage.position
     commit_workflow(db)
     db.refresh(stage)
@@ -275,6 +278,34 @@ def assignment_stages(db: Session, actor: User, assignment_id: int) -> Assignmen
     return assignment
 
 
+def change_individual_deadline(
+    db: Session, actor: User, assignment_id: int, stage_id: int, due_at: datetime
+) -> AssignmentStageProgress:
+    assignment = _locked_assignment(db, actor, assignment_id)
+    if actor.role not in (UserRole.NAUCHRUK, UserRole.ZAVKAF):
+        raise HTTPException(status_code=403, detail="Deadline changes require responsible staff")
+    _check_assignment_read_scope(actor, assignment)
+    if assignment.status != AssignmentStatus.ACTIVE:
+        raise HTTPException(status_code=409, detail="Only active assignments allow deadline changes")
+    rows = _progress_for_stage(db, [assignment.id], stage_id)
+    if not rows or not rows[0].is_included:
+        raise HTTPException(status_code=404, detail="Assignment stage not found")
+    progress = rows[0]
+    if progress.completed_at is not None:
+        raise HTTPException(status_code=409, detail="Accepted stage is closed")
+    progress.topic_stage.history.append(TopicStageHistory(
+        action="updated",
+        changed_by_user_id=actor.id,
+        before_data={"assignment_id": assignment.id, "due_at": progress.due_at.isoformat()},
+        after_data={"assignment_id": assignment.id, "due_at": due_at.isoformat()},
+    ))
+    progress.individual_due_at = due_at
+    progress.due_at = due_at
+    commit_workflow(db)
+    db.refresh(progress)
+    return progress
+
+
 def submit_assignment_stage(
     db: Session,
     actor: User,
@@ -315,12 +346,11 @@ def submit_assignment_stage(
     return progress
 
 
-def accept_assignment_stage(
+def _stage_for_review(
     db: Session,
     actor: User,
     assignment_id: int,
     stage_id: int,
-    comment: str | None,
 ) -> AssignmentStageProgress:
     assignment = _locked_assignment(db, actor, assignment_id)
     if actor.role != UserRole.NAUCHRUK:
@@ -348,6 +378,30 @@ def accept_assignment_stage(
         raise HTTPException(status_code=409, detail="A stage must be submitted before acceptance")
     if progress.completed_at is not None:
         raise HTTPException(status_code=409, detail="Stage has already been accepted")
+    return progress
+
+
+def receive_submission(
+    db: Session, actor: User, assignment_id: int, stage_id: int, submission_id: int
+) -> AssignmentStageSubmission:
+    progress = _stage_for_review(db, actor, assignment_id, stage_id)
+    submission = progress.submissions[-1]
+    if submission.id != submission_id:
+        raise HTTPException(status_code=409, detail="Reload the latest submission before receipt")
+    if submission.received_at is None:
+        submission.received_at = workflow_now(db)
+        submission.received_by_user_id = actor.id
+    commit_workflow(db)
+    db.refresh(submission)
+    return submission
+
+
+def accept_assignment_stage(
+    db: Session, actor: User, assignment_id: int, stage_id: int, comment: str | None
+) -> AssignmentStageProgress:
+    progress = _stage_for_review(db, actor, assignment_id, stage_id)
+    if progress.submissions[-1].received_at is None:
+        raise HTTPException(status_code=409, detail="Confirm receipt of the latest submission first")
     progress.completed_at = workflow_now(db)
     progress.completed_by_user_id = actor.id
     progress.completion_comment = comment

@@ -1,3 +1,4 @@
+import { AssignmentStages } from '../../shared/AssignmentStages';
 import { SupervisorSearch } from "./SupervisorSearch";
 import { SupervisorStats } from "./SupervisorStats";
 import { useEffect, useState } from "react";
@@ -364,6 +365,8 @@ function Profile({
             </button>
           </div>
         </div>
+        <AssignmentStages key={s.assignmentId} assignmentId={s.assignmentId}
+          supervisor active={s.status !== "completed"} />
         <div className="ss-progress">
           Выполнение ВКР <strong>{s.progress}%</strong>
           <progress value={s.progress} max={100} />

@@ -117,6 +117,7 @@ class AssignmentStageProgress(IdMixin, TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    individual_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_included: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_by_user_id: Mapped[int | None] = mapped_column(
@@ -157,6 +158,11 @@ class AssignmentStageSubmission(IdMixin, Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
 
     stage_progress: Mapped[AssignmentStageProgress] = relationship(back_populates="submissions")
     submitted_by: Mapped[User] = relationship(foreign_keys=[submitted_by_user_id])

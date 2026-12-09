@@ -46,7 +46,12 @@ class StageSubmissionCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    comment: str | None = Field(default=None, max_length=5000)
+    comment: str = Field(min_length=1, max_length=5000)
+
+
+class IndividualDeadline(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    due_at: AwareDatetime
 
 
 class StageAcceptance(BaseModel):
@@ -65,6 +70,8 @@ class StageSubmissionResponse(BaseModel):
     id: int
     submitted_by_user_id: int
     submitted_at: datetime
+    received_at: datetime | None
+    received_by_user_id: int | None
     comment: str | None
 
 

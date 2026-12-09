@@ -9,6 +9,7 @@ from backend.app.models import User, UserRole
 from backend.app.schemas.stages import (
     AssignmentStageResponse,
     AssignmentStagesResponse,
+    IndividualDeadline,
     StageAcceptance,
     StageSubmissionCreate,
     StageSubmissionResponse,
@@ -21,7 +22,9 @@ from backend.app.services.stages import (
     add_topic_stage,
     archive_topic_stage,
     assignment_stages,
+    change_individual_deadline,
     list_topic_stages,
+    receive_submission,
     submit_assignment_stage,
     update_topic_stage,
 )
@@ -115,6 +118,33 @@ def submit_stage_work(
     """Record a student submission event without requiring file storage."""
     progress = submit_assignment_stage(db, actor, assignment_id, stage_id, data.comment)
     return StageSubmissionResponse.model_validate(progress.submissions[-1])
+
+
+@router.patch(
+    "/works/{assignment_id}/stages/{stage_id}/deadline", response_model=AssignmentStageResponse
+)
+def edit_individual_deadline(
+    assignment_id: int,
+    stage_id: int,
+    data: IndividualDeadline,
+    db: DbSession,
+    actor: Annotated[User, Depends(require_roles(UserRole.NAUCHRUK, UserRole.ZAVKAF))],
+) -> AssignmentStageResponse:
+    return AssignmentStageResponse.model_validate(
+        change_individual_deadline(db, actor, assignment_id, stage_id, data.due_at)
+    )
+
+
+@router.put(
+    "/works/{assignment_id}/stages/{stage_id}/submissions/{submission_id}/receipt",
+    response_model=StageSubmissionResponse,
+)
+def confirm_receipt(
+    assignment_id: int, stage_id: int, submission_id: int, db: DbSession, actor: Supervisor
+) -> StageSubmissionResponse:
+    return StageSubmissionResponse.model_validate(
+        receive_submission(db, actor, assignment_id, stage_id, submission_id)
+    )
 
 
 @router.post(
