@@ -28,7 +28,7 @@ export function StudentApp({ page, navigate, appearance, onAppearance, onLogout 
     const [notificationsLoading, setNotificationsLoading] = useState(true);
     const [notificationError, setNotificationError] = useState('');
     useEffect(() => {
-        fetchNotifications('student').then(setNotifications)
+        fetchNotifications().then(setNotifications)
             .catch(() => setNotificationError('Не удалось загрузить уведомления'))
             .finally(() => setNotificationsLoading(false));
     }, []);
@@ -46,7 +46,7 @@ export function StudentApp({ page, navigate, appearance, onAppearance, onLogout 
                 {page === 'notifications' && (
                     <NotificationsPage items={notifications} loading={notificationsLoading}
                         loadError={notificationError}
-                        onMarkRead={async id => setNotifications(await markNotificationRead('student', id))} />
+                        onMarkRead={async id => setNotifications(await markNotificationRead(id))} />
                 )}
             {page === 'settings' && <SupervisorSettings value={appearance} onChange={onAppearance}/>}
         </>}

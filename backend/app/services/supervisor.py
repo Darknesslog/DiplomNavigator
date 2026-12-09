@@ -11,7 +11,6 @@ from backend.app.models import (
     Application,
     ApplicationStatus,
     ApplicationStatusHistory,
-    Notification,
     Student,
     Topic,
     TopicStatus,
@@ -22,6 +21,7 @@ from backend.app.models.enums import NotificationKind
 from backend.app.schemas.supervisor import ApplicationDecision
 from backend.app.services.application import expire_locked_application
 from backend.app.services.assignment_records import new_assignment
+from backend.app.services.notifications import record_notification
 from backend.app.services.profiles import require_supervisor_profile
 from backend.app.services.workflow import (
     check_locked_assignment_capacity,
@@ -125,18 +125,16 @@ def decide_application(
             created_at=now,
         )
     )
-    db.add(
-        Notification(
-            user_id=application.student.user_id,
-            kind=NotificationKind.APPLICATION_APPROVED
-            if approve
-            else NotificationKind.APPLICATION_REJECTED,
-            title="Заявка одобрена" if approve else "Заявка отклонена",
-            body=decision.comment,
-            created_at=now,
-            payload={"application_id": application.id, "topic_id": topic.id},
-            is_read=False,
-        )
+    record_notification(
+        db,
+        user_id=application.student.user_id,
+        kind=NotificationKind.APPLICATION_APPROVED
+        if approve
+        else NotificationKind.APPLICATION_REJECTED,
+        title="Заявка одобрена" if approve else "Заявка отклонена",
+        body=decision.comment,
+        created_at=now,
+        payload={"application_id": application.id, "topic_id": topic.id},
     )
     commit_workflow(db)
     db.refresh(application)
