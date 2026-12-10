@@ -10,7 +10,7 @@ export const apiClient = async <T = unknown>(
   const token = localStorage.getItem('access_token');
 
   const headers = new Headers(options.headers);
-  if (options.body) {
+  if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {

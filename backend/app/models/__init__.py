@@ -38,6 +38,7 @@ from backend.app.models.stages import (
     TopicStageHistory,
 )
 from backend.app.models.topic import Topic, TopicDeletionRequest
+from backend.app.models.work_comment import WorkComment
 from backend.app.models.workflow import (
     Application,
     ApplicationStatusHistory,
@@ -46,6 +47,7 @@ from backend.app.models.workflow import (
 )
 
 __all__ = [
+    "WorkComment",
     "AcademicPeriod",
     "AcademicProgram",
     "Application",
