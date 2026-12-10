@@ -7,6 +7,7 @@ export interface Work {
   topic_id: number;
   status: 'active' | 'completed' | 'cancelled';
   progress_percent: number;
+  readiness_percent?: number | null;
   current_stage: AssignmentStage;
   current_stage_label?: string;
   progress_history?: {

@@ -11,6 +11,7 @@ export function StudentWorkPage({ data, navigate }: {
 }) {
     const topic = data.workTopic ?? data.topics.find(t => t.id === data.workTopicId);
     const work = data.work;
+    const progress = work?.readiness_percent ?? work?.progress_percent ?? 0;
     const done = data.stages.filter(s => s.status === 'done').length;
     const current = data.stages.find(s => s.status === 'current');
     return <>
@@ -48,10 +49,10 @@ export function StudentWorkPage({ data, navigate }: {
                     <h3>Прогресс ВКР
                     </h3>
                     {work ? <>
-                        <p>{work.current_stage_label} · {work.progress_percent}%</p>
+                        <p>{work.current_stage_label} · {progress}%</p>
                         <div className="st-progress-track" role="progressbar" aria-label="Прогресс ВКР"
-                            aria-valuenow={work.progress_percent} aria-valuemax={100}>
-                            <div style={{ width: `${work.progress_percent}%` }}/>
+                            aria-valuenow={progress} aria-valuemax={100}>
+                            <div style={{ width: `${progress}%` }}/>
                         </div>
                         <p>Допуск к защите: {
                             work.current_stage === 'defended' ? 'защищена'

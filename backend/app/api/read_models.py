@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, Query, status
 from backend.app.dependencies import DbSession, require_roles
 from backend.app.models import ApplicationStatus, User, UserRole
 from backend.app.schemas.application import ApplicationCreate, StudentApplicationResponse
-from backend.app.schemas.dashboard import HeadDashboard, SupervisorDashboard, SupervisorWorkload
+from backend.app.schemas.dashboard import (
+    DepartmentSupervisorWorkload,
+    HeadDashboard,
+    SupervisorDashboard,
+)
 from backend.app.schemas.supervisor import ApplicationDecision
 from backend.app.services.application import create_application
 from backend.app.services.read_models import (
@@ -118,13 +122,14 @@ def read_head_dashboard(
     return head_dashboard(db, actor, department_id)
 
 
-@router.get("/workload/supervisors", response_model=list[SupervisorWorkload])
+@router.get("/workload/supervisors", response_model=list[DepartmentSupervisorWorkload])
 def read_workload(
     db: DbSession,
     actor: Head,
     department_id: DepartmentFilter = None,
     offset: Offset = 0,
     limit: Limit = 50,
-) -> list[SupervisorWorkload]:
-    """Read real active load and free places for the authorized department."""
-    return department_workload(db, actor, department_id, offset, limit)
+    include_students: bool = False,
+) -> list[DepartmentSupervisorWorkload]:
+    """Read active load and, on request, its students for the authorized department."""
+    return department_workload(db, actor, department_id, offset, limit, include_students)

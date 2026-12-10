@@ -5,18 +5,20 @@ import type { SupervisorLoad } from '../../shared/mocks/supervisors';
 import './ZavkaSupervisorsPage.css';
 
 export const ZavkaSupervisorsPage: React.FC = () => {
-  const [supervisors, setSupervisors] = useState<SupervisorLoad[]>([]);
+  const [supervisors, setSupervisors] = useState<SupervisorLoad[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   useEffect(() => {
-    fetchSupervisors().then(setSupervisors);
+    fetchSupervisors(true).then(setSupervisors).catch(() => setLoadError(true));
   }, []);
 
   const toggle = (id: number) => {
     setExpandedId(expandedId === id ? null : id);
   };
 
-  if (supervisors.length === 0) {
+  if (loadError) return <p role="alert">Не удалось загрузить руководителей и студентов</p>;
+  if (!supervisors) {
     return <div>Загрузка...</div>;
   }
 
@@ -26,6 +28,7 @@ export const ZavkaSupervisorsPage: React.FC = () => {
         <h1 className="zavkaf-title">Руководители и студенты</h1>
       </div>
 
+      {supervisors.length === 0 && <p>Руководителей пока нет</p>}
       {supervisors.map((sup) => (
         <div key={sup.id} className="accordion-item">
           <div className="accordion-header" onClick={() => toggle(sup.id)}>
@@ -39,6 +42,7 @@ export const ZavkaSupervisorsPage: React.FC = () => {
           </div>
           {expandedId === sup.id && (
             <div className="accordion-body">
+              {sup.students.length === 0 && <p>Нет активных закреплений</p>}
               {sup.students.map((st) => (
                 <div key={st.id} className="student-row-simple">
                   <div style={{ fontWeight: 600, color: 'var(--color-brand-blue)' }}>{st.name}</div>
