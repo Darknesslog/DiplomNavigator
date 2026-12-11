@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { apiClient, API_BASE_URL } from '../shared/api/client';
 import type { UserProfile } from '../shared/api/auth';
@@ -8,7 +8,8 @@ export const standEnabled = import.meta.env.VITE_STAND_ENABLED === 'true';
 const session = Array.from(crypto.getRandomValues(new Uint8Array(16)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
-type Row = { id: number; label: string };
+type Row = { id: number; label: string; state: string; stages: Row[] };
+type LogEntry = { id: number; time: string; category: 'request' | 'organizer' | 'error'; message: string };
 type Session = { session: string; screen: string; request: string; role: string; user_id: number };
 type Overview = {
   sessions: Session[];
@@ -16,7 +17,7 @@ type Overview = {
   topics: Row[];
   students: Row[];
   applications: Row[];
-  changes: string[];
+  changes: LogEntry[];
 };
 type Resource = 'works' | 'topics' | 'students' | 'applications';
 type Action = {
@@ -28,12 +29,27 @@ type Action = {
   detail?: string;
   date?: boolean;
   confirm?: boolean;
+  states?: [string, string][];
 };
 const actions: Action[] = [
+  { id: 'topic_state', label: 'Изменить статус темы', resource: 'topics', detail: 'Комментарий',
+    states: [['draft', 'Черновик'], ['published', 'Опубликована'], ['changes_requested', 'На доработке'],
+      ['rejected', 'Отклонена'], ['archived', 'Архив']] },
+  { id: 'application_state', label: 'Изменить статус заявки', resource: 'applications', detail: 'Комментарий',
+    states: [['pending', 'На рассмотрении'], ['approved', 'Одобрена'], ['rejected', 'Отклонена'],
+      ['withdrawn', 'Отозвана'], ['expired', 'Истекла']] },
+  { id: 'assignment_state', label: 'Изменить статус закрепления', resource: 'works',
+    states: [['active', 'Активно'], ['completed', 'Завершено'], ['cancelled', 'Отменено']] },
+  { id: 'work_progress', label: 'Изменить статус и прогресс ВКР', resource: 'works',
+    states: [['in_progress', 'В работе'], ['under_review', 'На проверке'],
+      ['admitted_to_defense', 'Допуск к защите'], ['defended', 'Защищена']] },
   { id: 'deadline', label: 'Перенести срок или создать просрочку', resource: 'works', stage: true, date: true },
   { id: 'submit_stage', label: 'Отправить этап', resource: 'works', stage: true, detail: 'Где передан материал' },
   { id: 'receive', label: 'Подтвердить получение', resource: 'works', stage: true },
   { id: 'accept', label: 'Принять этап', resource: 'works', stage: true },
+  { id: 'reopen_stage', label: 'Вернуть принятый этап на проверку', resource: 'works', stage: true, confirm: true },
+  { id: 'reset_receipt', label: 'Снять отметку о получении', resource: 'works', stage: true },
+  { id: 'archive_stage', label: 'Архивировать этап в плане темы', resource: 'works', stage: true, confirm: true },
   { id: 'demo_file', label: 'Загрузить демонстрационный файл', resource: 'works' },
   { id: 'topic', label: 'Создать тему от кафедры', resource: 'topics', detail: 'Название новой темы' },
   { id: 'publish_topic', label: 'Опубликовать тему', resource: 'topics' },
@@ -47,7 +63,6 @@ const actions: Action[] = [
   { id: 'assign', label: 'Закрепить студента вручную', resource: 'topics', student: true },
   { id: 'cancel', label: 'Отменить закрепление', resource: 'works', confirm: true },
 ];
-const labels = { works: 'Работа', topics: 'Тема', students: 'Студент', applications: 'Заявка' };
 const roles: Record<string, string> = { student: 'Студент', nauchruk: 'Научрук', zavkaf: 'Завкафедрой', admin: 'Администратор' };
 
 async function operatorApi<T>(key: string, endpoint: string, body?: object): Promise<T> {
@@ -109,15 +124,36 @@ export function StandMonitor({ profile }: { profile: UserProfile | null }) {
   ) : null;
 }
 
+type Selection = { resource: Resource; row: Row; stage?: Row };
+type Menu = Selection & { x: number; y: number };
+type Tab = 'log' | 'sessions' | Resource;
+const tabs: Record<Tab, string> = {
+  log: 'Журнал', sessions: 'Сессии', works: 'Работы и этапы',
+  topics: 'Темы', applications: 'Заявки', students: 'Студенты',
+};
+const logLabels: Record<LogEntry['category'], string> = {
+  request: 'Запрос', organizer: 'Организатор', error: 'Ошибка',
+};
+
 export function StandPanel({ localSession, onClose }: { localSession?: string; onClose?: () => void }) {
   const [key, setKey] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [action, setAction] = useState(actions[0]);
+  const [tab, setTab] = useState<Tab>('log');
+  const [logFilter, setLogFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [pausedLog, setPausedLog] = useState<LogEntry[] | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [editor, setEditor] = useState<(Selection & { action: Action }) | null>(null);
   const [target, setTarget] = useState(localSession ?? '');
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const connected = overview !== null;
+  const editorForm = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (editor) editorForm.current?.scrollIntoView({ block: 'nearest' });
+  }, [editor]);
 
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,12 +177,42 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
       }).catch(problem => {
         if (active) setError((problem as Error).message);
       });
-    }, 5000);
+    }, 2500);
     return () => { active = false; clearInterval(interval); };
   }, [connected, key]);
 
+  useEffect(() => {
+    if (!menu) return;
+    function close(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
+        setMenu(null);
+      }
+    }
+    window.addEventListener('keydown', close, true);
+    return () => window.removeEventListener('keydown', close, true);
+  }, [menu]);
+
+  function selectTab(value: Tab) {
+    setTab(value);
+    setMenu(null);
+    setEditor(null);
+    setError('');
+    setResult('');
+  }
+
+  function showMenu(selection: Selection, x: number, y: number) {
+    setMenu({
+      ...selection,
+      x: Math.max(8, Math.min(x, window.innerWidth - 296)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 280)),
+    });
+  }
+
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editor) return;
+    const { action, row, stage } = editor;
     if (action.confirm && !window.confirm(action.label + '?')) return;
     const fields = new FormData(event.currentTarget);
     const date = String(fields.get('due') ?? '');
@@ -155,64 +221,138 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
     setBusy(true);
     try {
       const response = await operatorApi<{ message: string }>(key, 'command', {
-        action: action.id, primary: Number(fields.get('primary')),
-        secondary: Number(fields.get('secondary')) || null, text: String(fields.get('detail') ?? ''),
+        action: action.id, primary: row.id,
+        secondary: stage?.id || Number(fields.get('secondary')) || null,
+        text: String(fields.get('detail') ?? ''),
+        state: String(fields.get('state') ?? ''),
+        percent: Number(fields.get('percent') ?? 0),
         due_at: date ? new Date(date).toISOString() : null, session: target || null,
       });
       setResult(response.message);
+      setEditor(null);
       setOverview(await operatorApi(key, 'overview'));
     } catch (problem) {
       setError((problem as Error).message);
+      setOverview(await operatorApi<Overview>(key, 'overview').catch(() => overview));
     } finally {
       setBusy(false);
     }
   }
 
-  return <main className="stand-panel">
-    <header><h1>Панель стенда</h1>{onClose && <button onClick={onClose}>Закрыть</button>}</header>
+  function record(selection: Selection) {
+    const item = selection.stage ?? selection.row;
+    return <li key={item.id} className={selection.stage ? 'stand-record stand-stage' : 'stand-record'}
+      onContextMenu={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        showMenu(selection, event.clientX, event.clientY);
+      }}>
+      <button className="stand-record-action" type="button" aria-haspopup="menu" onClick={event => {
+        event.stopPropagation();
+        const bounds = event.currentTarget.getBoundingClientRect();
+        showMenu(selection, bounds.left, bounds.bottom);
+      }}>
+        <span>#{item.id} {item.label}</span>
+        <span>{item.state}</span>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {!selection.stage && item.stages.length > 0 && <ul>
+        {item.stages.map(stage => record({ ...selection, stage }))}
+      </ul>}
+    </li>;
+  }
+
+  const logs = (pausedLog ?? overview?.changes ?? []).filter(entry =>
+    (logFilter === 'all' || entry.category === logFilter) &&
+    entry.message.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  return <main className="stand-panel" onClick={() => menu && setMenu(null)}>
+    <header>
+      <h1>Панель стенда</h1>
+      {onClose && <button type="button" onClick={onClose}>Закрыть</button>}
+    </header>
     {error && <p role="alert">{error}</p>}
     {result && <p role="status">{result}</p>}
-    {!overview ? <form onSubmit={connect}>
+    {!overview ? <form onSubmit={connect} className="stand-login">
       <label>Ключ организатора <input type="password" autoComplete="off" required
         value={key} onChange={event => setKey(event.target.value)} /></label>
       <button disabled={busy}>Подключиться</button>
-    </form> : <>
-      <h2>Сессии</h2>
-      <label>Сессия для отметки в журнале
-        <select value={target} onChange={event => setTarget(event.target.value)}>
-          <option value="">Общий стенд</option>
-          {localSession && !overview.sessions.some(item => item.session === localSession) &&
-            <option value={localSession}>Текущий ноутбук</option>}
-          {overview.sessions.map(item => <option key={item.session} value={item.session}>
-            {roles[item.role] ?? item.role} #{item.user_id} · {item.screen}
-          </option>)}
-        </select>
-      </label>
-      <ul>{overview.sessions.map(item => <li key={item.session}>
-        {roles[item.role] ?? item.role} #{item.user_id} · {item.screen} · {item.request || 'Ожидание запроса'}
-      </li>)}</ul>
-      {overview.sessions.length === 0 && <p>Активных сессий пока нет.</p>}
-      <h2>Тестовые ситуации</h2>
-      <label>Действие <select value={action.id} onChange={event => {
-        setAction(actions.find(item => item.id === event.target.value) ?? actions[0]);
-      }}>{actions.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
-      <form onSubmit={apply} key={action.id}>
-        <label>{labels[action.resource]} <select name="primary" required defaultValue="">
-          <option value="" disabled>Выберите запись</option>
-          {overview[action.resource].map(row => <option key={row.id} value={row.id}>{row.id} · {row.label}</option>)}
-        </select></label>
-        {action.stage && <label>Номер этапа из списка <input name="secondary" type="number" min="1" required /></label>}
-        {action.student && <label>Студент <select name="secondary" required defaultValue="">
-          <option value="" disabled>Выберите студента</option>
-          {overview.students.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
-        </select></label>}
-        {action.detail && <label>{action.detail} <input name="detail" maxLength={100} /></label>}
-        {action.date && <label>Новый срок, пустое поле создаёт просрочку <input name="due" type="datetime-local" /></label>}
-        <button disabled={busy}>Применить</button>
-      </form>
-      <h2>Журнал изменений</h2>
-      {overview.changes.length ? <ul>{overview.changes.map((change, index) =>
-        <li key={index}>{change}</li>)}</ul> : <p>Изменений пока нет.</p>}
-    </>}
+    </form> : <div className="stand-grid">
+      <nav aria-label="Разделы панели">
+        {(Object.keys(tabs) as Tab[]).map(value => <button key={value} type="button"
+          aria-pressed={tab === value} onClick={() => selectTab(value)}>{tabs[value]}</button>)}
+      </nav>
+      <section className="stand-content" aria-label={tabs[tab]}>
+        {tab === 'log' ? <>
+          <div className="stand-toolbar">
+            <label>Тип события <select value={logFilter} onChange={event => setLogFilter(event.target.value)}>
+              <option value="all">Все события</option>
+              {Object.entries(logLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label>Поиск <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+            <button type="button" aria-pressed={pausedLog !== null}
+              onClick={() => setPausedLog(pausedLog ? null : overview.changes)}>
+              {pausedLog ? 'Возобновить' : 'Пауза'}
+            </button>
+          </div>
+          {logs.length ? <ol className="stand-log">{logs.map(event =>
+            <li key={event.id} data-category={event.category}>
+              <time dateTime={event.time}>{new Date(event.time).toLocaleTimeString('ru-RU')}</time>
+              <span>{logLabels[event.category]}</span>
+              <span>{event.message}</span>
+            </li>,
+          )}</ol> : <p>Событий пока нет.</p>}
+        </> : tab === 'sessions' ? <>
+          <label>Сессия для отметки в журнале
+            <select value={target} onChange={event => setTarget(event.target.value)}>
+              <option value="">Общий стенд</option>
+              {localSession && !overview.sessions.some(item => item.session === localSession) &&
+                <option value={localSession}>Текущий ноутбук</option>}
+              {overview.sessions.map(item => <option key={item.session} value={item.session}>
+                {roles[item.role] ?? item.role} #{item.user_id} · {item.screen}
+              </option>)}
+            </select>
+          </label>
+          <ul>{overview.sessions.map(item => <li key={item.session}>
+            {roles[item.role] ?? item.role} #{item.user_id} · {item.screen} · {item.request || 'Ожидание запроса'}
+          </li>)}</ul>
+          {overview.sessions.length === 0 && <p>Активных сессий пока нет.</p>}
+        </> : <>
+          <h2>{tabs[tab]}</h2>
+          <p>ПКМ или нажатие по записи открывает действия.</p>
+          <ul className="stand-records">{overview[tab].map(row => record({ resource: tab, row }))}</ul>
+          {overview[tab].length === 0 && <p>Записей пока нет.</p>}
+        </>}
+        {editor && <form ref={editorForm} className="stand-editor" onSubmit={apply} key={editor.action.id + ':' + editor.row.id + ':' + editor.stage?.id}>
+          <h2>{editor.action.label}</h2>
+          <p>#{editor.row.id} {editor.stage ? editor.stage.label : editor.row.label}</p>
+          {editor.action.states && <label>Новое состояние <select name="state" required defaultValue="">
+            <option value="" disabled>Выберите состояние</option>
+            {editor.action.states.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select></label>}
+          {editor.action.id === 'work_progress' && <label>Ручной прогресс, % <input name="percent" type="number" min="0" max="100" defaultValue="0" required /></label>}
+          {editor.action.student && <label>Студент <select name="secondary" required defaultValue="">
+            <option value="" disabled>Выберите студента</option>
+            {overview.students.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
+          </select></label>}
+          {editor.action.detail && <label>{editor.action.detail} <input name="detail" maxLength={100} /></label>}
+          {editor.action.date && <label>Новый срок, пустое поле создаёт просрочку <input name="due" type="datetime-local" /></label>}
+          <div className="stand-toolbar">
+            <button disabled={busy}>Применить</button>
+            <button type="button" disabled={busy} onClick={() => setEditor(null)}>Закрыть редактор</button>
+          </div>
+        </form>}
+      </section>
+      {menu && <div className="stand-context" role="menu" aria-label="Действия с записью"
+        style={{ left: menu.x, top: menu.y }} onClick={event => event.stopPropagation()}>
+        {actions.filter(action => action.resource === menu.resource && Boolean(action.stage) === Boolean(menu.stage))
+          .map(action => <button key={action.id} type="button" role="menuitem" onClick={() => {
+            setEditor({ ...menu, action });
+            setMenu(null);
+            setResult('');
+            setError('');
+          }}>{action.label}</button>)}
+      </div>}
+    </div>}
   </main>;
 }

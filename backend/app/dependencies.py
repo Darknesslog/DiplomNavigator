@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError
 from sqlalchemy import select
@@ -17,7 +17,9 @@ DbSession = Annotated[Session, Depends(get_db)]
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> User:
+def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)], db: DbSession, request: Request
+) -> User:
     """Read current activity and role from the database on every authenticated request."""
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -35,6 +37,7 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
     )
     if user is None or not user.is_active:
         raise credentials_error
+    request.state.stand_actor = f"{user.role} #{user.id} · "
     return user
 
 

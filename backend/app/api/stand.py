@@ -8,7 +8,7 @@ from secrets import compare_digest, token_hex
 from threading import Lock
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
@@ -19,10 +19,15 @@ from backend.app.dependencies import CurrentUser, DbSession
 from backend.app.models import (
     AcademicPeriod,
     Application,
+    ApplicationStatus,
+    ApplicationStatusHistory,
     Assignment,
+    AssignmentStage,
+    AssignmentStageProgress,
     AssignmentStatus,
     PeriodStatus,
     Topic,
+    TopicStageHistory,
     TopicStatus,
     User,
     UserRole,
@@ -31,19 +36,34 @@ from backend.app.schemas.accounts import StudentCreate
 from backend.app.schemas.application import ApplicationCreate
 from backend.app.schemas.management import ManualAssignmentCreate
 from backend.app.schemas.stages import TopicStageCreate
-from backend.app.schemas.supervisor import ApplicationDecision
+from backend.app.schemas.supervisor import ApplicationDecision, AssignmentProgressUpdate
 from backend.app.schemas.topic import TopicCreate, TopicStatusUpdate
 from backend.app.services.account_management import create_student
-from backend.app.services.application import create_application
+from backend.app.services.application import create_application, expire_locked_application
+from backend.app.services.lifecycle_guards import check_topic_closure
 from backend.app.services.management import cancel_assignment, manually_assign
+from backend.app.services.progress import (
+    locked_assignment,
+    record_progress_change,
+    revoke_admission,
+    update_assignment_progress,
+)
 from backend.app.services.stages import (
     accept_assignment_stage,
+    archive_topic_stage,
     change_individual_deadline,
     receive_submission,
     submit_assignment_stage,
 )
 from backend.app.services.supervisor import decide_application
-from backend.app.services.topic import create_topic, moderate_topic
+from backend.app.services.topic import create_topic, lock_topic_lifecycle_rows, moderate_topic
+from backend.app.services.workflow import (
+    check_assignment_availability,
+    check_locked_assignment_capacity,
+    commit_workflow,
+    lock_workflow_rows,
+    workflow_now,
+)
 
 router = APIRouter(prefix="/stand", tags=["Rehearsal stand"])
 operator_key = os.getenv("STAND_OPERATOR_KEY", "")
@@ -80,6 +100,15 @@ class SessionInfo(Presence):
 class Row(BaseModel):
     id: int
     label: str
+    state: str = ""
+    stages: list["Row"] = Field(default_factory=list)
+
+
+class LogEntry(BaseModel):
+    id: int
+    time: datetime
+    category: Literal["request", "organizer", "error"]
+    message: str
 
 
 class Result(BaseModel):
@@ -92,7 +121,7 @@ class Overview(BaseModel):
     topics: list[Row]
     students: list[Row]
     applications: list[Row]
-    changes: list[str]
+    changes: list[LogEntry]
 
 
 class Command(BaseModel):
@@ -101,6 +130,9 @@ class Command(BaseModel):
         "submit_stage",
         "receive",
         "accept",
+        "reopen_stage",
+        "reset_receipt",
+        "archive_stage",
         "demo_file",
         "topic",
         "publish_topic",
@@ -113,18 +145,47 @@ class Command(BaseModel):
         "reject",
         "assign",
         "cancel",
+        "topic_state",
+        "application_state",
+        "assignment_state",
+        "work_progress",
     ]
     primary: int | None = Field(default=None, gt=0)
     secondary: int | None = Field(default=None, gt=0)
     text: str = Field(default="", max_length=180)
+    state: str = Field(default="", max_length=32)
+    percent: int = Field(default=0, ge=0, le=100)
     due_at: AwareDatetime | None = None
     session: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 sessions: dict[str, SessionInfo] = {}
-changes: deque[str] = deque(maxlen=50)
+changes: deque[LogEntry] = deque(maxlen=500)
 state_lock = Lock()
 command_lock = Lock()
+
+
+def add_log(category: Literal["request", "organizer", "error"], message: str) -> None:
+    with state_lock:
+        entry_id = changes[-1].id + 1 if changes else 1
+        changes.append(
+            LogEntry(id=entry_id, time=datetime.now(UTC), category=category, message=message)
+        )
+
+
+async def log_request(request: Request, call_next):
+    response = await call_next(request)
+    route = getattr(request.scope.get("route"), "path", "")
+    if route and request.method != "OPTIONS" and not route.startswith("/stand/"):
+        for name, value in request.path_params.items():
+            if isinstance(value, int) or (
+                isinstance(value, str) and value.isascii() and value.isdecimal()
+            ):
+                route = route.replace("{" + name + "}", str(value))
+        actor = getattr(request.state, "stand_actor", "")
+        code = response.status_code
+        add_log("error" if code >= 400 else "request", f"{actor}{request.method} {route} · {code}")
+    return response
 
 
 @router.post("/presence", response_model=Result)
@@ -194,28 +255,46 @@ def overview(db: DbSession) -> Overview:
         sessions=recent,
         changes=history[::-1],
         students=[
-            Row(id=u.id, label=f"{u.email} · {'активен' if u.is_active else 'отключён'}")
+            Row(id=u.id, label=u.email, state="активен" if u.is_active else "отключён")
             for u in fixtures
             if u.role == UserRole.STUDENT
         ],
         topics=[
-            Row(id=t.id, label=f"{t.title} · {t.status}")
+            Row(id=t.id, label=t.title, state=t.status)
             for t in db.scalars(select(Topic).order_by(Topic.id.desc()).limit(100))
             if fixture_user(t.supervisor.user)
         ],
         works=[
             Row(
                 id=w.id,
-                label=f"{w.topic.title} · {w.student.user.email} · этапы "
-                + ", ".join(f"{p.topic_stage_id}: {p.title}" for p in w.stage_progress),
+                label=f"{w.topic.title} · {w.student.user.email}",
+                state=f"{w.status} · {w.current_stage}",
+                stages=[
+                    Row(
+                        id=p.topic_stage_id,
+                        label=p.title,
+                        state=(
+                            "архив"
+                            if not p.is_included
+                            else "принят"
+                            if p.completed_at
+                            else "получен"
+                            if p.submissions and p.submissions[-1].received_at
+                            else "отправлен"
+                            if p.submissions
+                            else "ожидает отправки"
+                        )
+                        + " · срок "
+                        + p.due_at.isoformat(),
+                    )
+                    for p in w.stage_progress
+                ],
             )
-            for w in db.scalars(
-                select(Assignment).where(Assignment.status == AssignmentStatus.ACTIVE)
-            )
+            for w in db.scalars(select(Assignment).order_by(Assignment.id.desc()).limit(100))
             if fixture_user(w.student.user) and fixture_user(w.supervisor.user)
         ],
         applications=[
-            Row(id=a.id, label=f"{a.topic.title} · {a.student.user.email} · {a.status}")
+            Row(id=a.id, label=f"{a.topic.title} · {a.student.user.email}", state=a.status)
             for a in db.scalars(select(Application).order_by(Application.id.desc()).limit(100))
             if fixture_user(a.student.user) and fixture_user(a.topic.supervisor.user)
         ],
@@ -242,6 +321,11 @@ def work_command(db: DbSession, command: Command) -> str:
     stage = next((p for p in work.stage_progress if p.topic_stage_id == command.secondary), None)
     if stage is None:
         raise HTTPException(404, "Этап не найден")
+    if command.action == "archive_stage":
+        archive_topic_stage(db, teacher, work.topic_id, stage.topic_stage_id)
+        return f"Этап #{stage.topic_stage_id} архивирован в плане темы"
+    if command.action in {"reopen_stage", "reset_receipt"}:
+        return reset_stage(db, work, stage.topic_stage_id, command.action)
     if command.action == "deadline":
         before = stage.due_at
         due = command.due_at or datetime.now(UTC) - timedelta(days=1)
@@ -258,6 +342,56 @@ def work_command(db: DbSession, command: Command) -> str:
     else:
         accept_assignment_stage(db, teacher, work.id, stage.topic_stage_id, command.text or None)
     return f"Работа {work.id}, этап {stage.topic_stage_id}. Выполнено {command.action}"
+
+
+def reset_stage(db: DbSession, work: Assignment, stage_id: int, action: str) -> str:
+    actor = work.supervisor.user
+    work = locked_assignment(db, work.id, actor)
+    stage = db.scalar(
+        select(AssignmentStageProgress)
+        .where(
+            AssignmentStageProgress.assignment_id == work.id,
+            AssignmentStageProgress.topic_stage_id == stage_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if work.status != AssignmentStatus.ACTIVE or stage is None or not stage.is_included:
+        raise HTTPException(409, "Нужен действующий этап активного закрепления")
+    if action == "reopen_stage":
+        if stage.completed_at is None:
+            raise HTTPException(409, "Этап ещё не принят")
+        previous = {"completed_at": stage.completed_at.isoformat()}
+        after = {"completed_at": None}
+        stage.completed_at = None
+        stage.completed_by_user_id = None
+        stage.completion_comment = None
+    else:
+        if (
+            stage.completed_at is not None
+            or not stage.submissions
+            or stage.submissions[-1].received_at is None
+        ):
+            raise HTTPException(409, "Нужна полученная и ещё не принятая отправка")
+        submission = stage.submissions[-1]
+        previous = {
+            "received_at": submission.received_at.isoformat(),
+            "submission_id": submission.id,
+        }
+        after = {"received_at": None, "submission_id": submission.id}
+        submission.received_at = None
+        submission.received_by_user_id = None
+    stage.topic_stage.history.append(
+        TopicStageHistory(
+            action="updated",
+            changed_by_user_id=actor.id,
+            before_data={"assignment_id": work.id, **previous},
+            after_data={"assignment_id": work.id, **after},
+        )
+    )
+    commit_workflow(db)
+    message = "возвращён на проверку" if action == "reopen_stage" else "подтверждение снято"
+    return f"Работа #{work.id}, этап #{stage_id} · {message}"
 
 
 def account_command(db: DbSession, command: Command) -> str:
@@ -320,6 +454,8 @@ def topic_command(db: DbSession, command: Command) -> str:
             head,
         )
         return f"Опубликована тема {created.id}"
+    if command.action == "topic_state":
+        return topic_state(db, topic, head, command)
     if command.action == "publish_topic":
         moderate_topic(db, head, topic.id, TopicStatusUpdate(status=TopicStatus.PUBLISHED))
         return f"Тема {topic.id} опубликована"
@@ -342,40 +478,222 @@ def topic_command(db: DbSession, command: Command) -> str:
     return f"Создано закрепление {work.id}"
 
 
+def enum_value(enum_type, value):
+    try:
+        return enum_type(value)
+    except ValueError:
+        raise HTTPException(422, "Неизвестное состояние") from None
+
+
+def topic_state(db: DbSession, topic: Topic, head: User, command: Command) -> str:
+    target = enum_value(TopicStatus, command.state)
+    topic = lock_topic_lifecycle_rows(db, head, topic.id)
+    previous = topic.status
+    if target == previous:
+        return f"Тема #{topic.id} уже в состоянии {target}"
+    if target == TopicStatus.DRAFT or previous == TopicStatus.ARCHIVED:
+        if not topic.title.startswith(TOPIC_PREFIX):
+            raise HTTPException(409, "Сброс темы доступен для записей, созданных панелью")
+        check_topic_closure(db, topic.id)
+        topic.status = TopicStatus.DRAFT
+        topic.last_moderation_comment = None
+        topic.published_at = None
+        topic.archived_at = None
+        topic.archive_reason = None
+    if target != TopicStatus.DRAFT:
+        db.flush()
+        moderate_topic(
+            db,
+            head,
+            topic.id,
+            TopicStatusUpdate(status=target, comment=command.text or "Репетиция стенда"),
+        )
+    else:
+        commit_workflow(db)
+    return f"Тема #{topic.id} · {previous} → {target}"
+
+
+def application_state(db: DbSession, command: Command) -> str:
+    app = db.get(Application, command.primary) if command.primary else None
+    if app is None:
+        raise HTTPException(404, "Заявка не найдена")
+    allow_student(app.student.user)
+    topic = allow_topic(app.topic)
+    head = head_for(db, topic.department_id)
+    rows = lock_workflow_rows(db, head, app.student_id, topic.id, application_id=app.id)
+    application = next((row for row in rows.applications if row.id == app.id), None)
+    if application is None:
+        raise HTTPException(409, "Заявка изменилась. Обновите список")
+    app = application
+    previous = app.status
+    target = enum_value(ApplicationStatus, command.state)
+    if target == previous:
+        return f"Заявка #{app.id} уже в состоянии {target}"
+    if target in (ApplicationStatus.APPROVED, ApplicationStatus.REJECTED):
+        app = decide_application(
+            db,
+            head,
+            app.id,
+            ApplicationDecision(comment=command.text or "Репетиция стенда"),
+            approve=target == ApplicationStatus.APPROVED,
+        )
+        return f"Заявка #{app.id} · {previous} → {app.status}"
+    if previous == ApplicationStatus.APPROVED and db.scalar(
+        select(Assignment.id).where(
+            Assignment.student_id == app.student_id,
+            Assignment.topic_id == app.topic_id,
+            Assignment.status == AssignmentStatus.ACTIVE,
+        )
+    ):
+        raise HTTPException(409, "Сначала отмените активное закрепление по этой заявке")
+    now = workflow_now(db)
+    if target == ApplicationStatus.EXPIRED:
+        if previous != ApplicationStatus.PENDING:
+            raise HTTPException(409, "Сначала верните заявку на рассмотрение")
+        app.expires_at = now
+        expire_locked_application(db, app, now)
+    else:
+        if target == ApplicationStatus.PENDING:
+            if topic.status != TopicStatus.PUBLISHED:
+                raise HTTPException(409, "Тема должна быть опубликована")
+            check_assignment_availability(db, app.student_id)
+        app.status = target
+        app.cooldown_until = None
+        app.expires_at = now + timedelta(hours=1) if target == ApplicationStatus.PENDING else None
+        app.decided_at = None if target == ApplicationStatus.PENDING else now
+        app.decided_by_user_id = None if target == ApplicationStatus.PENDING else head.id
+        app.decision_comment = (
+            None if target == ApplicationStatus.PENDING else command.text or "Репетиция стенда"
+        )
+        app.history.append(
+            ApplicationStatusHistory(
+                from_status=previous,
+                to_status=target,
+                changed_by_user_id=head.id,
+                comment="Перевод заявки из панели стенда",
+                created_at=now,
+            )
+        )
+    commit_workflow(db)
+    return f"Заявка #{app.id} · {previous} → {target}"
+
+
+def assignment_state(db: DbSession, command: Command) -> str:
+    work = db.get(Assignment, command.primary) if command.primary else None
+    if work is None or not fixture_user(work.supervisor.user):
+        raise HTTPException(404, "Тестовое закрепление не найдено")
+    allow_student(work.student.user)
+    topic = allow_topic(work.topic)
+    head = head_for(db, topic.department_id)
+    if command.action == "work_progress":
+        target_stage = enum_value(AssignmentStage, command.state)
+        previous = work.current_stage
+        if (
+            previous == AssignmentStage.ADMITTED_TO_DEFENSE
+            and target_stage == AssignmentStage.UNDER_REVIEW
+        ):
+            revoke_admission(db, head, work.id, command.text or "Репетиция стенда")
+        else:
+            update_assignment_progress(
+                db,
+                work.supervisor.user,
+                work.id,
+                AssignmentProgressUpdate(
+                    current_stage=target_stage,
+                    progress_percent=command.percent,
+                    comment=command.text or "Репетиция стенда",
+                ),
+            )
+        return f"Работа #{work.id} · {previous} → {target_stage} · {work.progress_percent}%"
+    target = enum_value(AssignmentStatus, command.state)
+    previous = work.status
+    if target == previous:
+        return f"Закрепление #{work.id} уже в состоянии {target}"
+    if target == AssignmentStatus.CANCELLED:
+        cancel_assignment(db, head, work.id, command.text or "Репетиция стенда")
+    elif target == AssignmentStatus.COMPLETED:
+        update_assignment_progress(
+            db,
+            work.supervisor.user,
+            work.id,
+            AssignmentProgressUpdate(current_stage=AssignmentStage.DEFENDED, progress_percent=100),
+        )
+    else:
+        rows = lock_workflow_rows(db, head, work.student_id, topic.id)
+        work = db.scalar(
+            select(Assignment)
+            .where(Assignment.id == work.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if work.status != previous:
+            raise HTTPException(409, "Закрепление уже изменено. Обновите список")
+        topic = rows.topic
+        if topic.status != TopicStatus.PUBLISHED or work.supervisor_id != topic.supervisor_id:
+            raise HTTPException(409, "Для восстановления опубликуйте тему с тем же руководителем")
+        check_assignment_availability(db, work.student_id)
+        check_locked_assignment_capacity(db, rows, head)
+        work.status = target
+        work.cancel_reason = None
+        record_progress_change(
+            work,
+            head.id,
+            workflow_now(db),
+            AssignmentStage.IN_PROGRESS,
+            0,
+            "Восстановление закрепления на стенде",
+        )
+        commit_workflow(db)
+    return f"Закрепление #{work.id} · {previous} → {target}"
+
+
+def execute_command(command: Command, db: DbSession) -> str:
+    if command.action == "application_state":
+        return application_state(db, command)
+    if command.action in {"assignment_state", "work_progress"}:
+        return assignment_state(db, command)
+    if command.action in {
+        "deadline",
+        "submit_stage",
+        "receive",
+        "accept",
+        "demo_file",
+        "cancel",
+        "reopen_stage",
+        "reset_receipt",
+        "archive_stage",
+    }:
+        return work_command(db, command)
+    if command.action in {"student", "deactivate", "activate"}:
+        return account_command(db, command)
+    if command.action in {
+        "topic",
+        "topic_state",
+        "publish_topic",
+        "archive_topic",
+        "apply",
+        "assign",
+    }:
+        return topic_command(db, command)
+    target = (
+        ApplicationStatus.APPROVED if command.action == "approve" else ApplicationStatus.REJECTED
+    )
+    return application_state(db, command.model_copy(update={"state": target}))
+
+
 @router.post("/command", dependencies=[Depends(operator)], response_model=Result)
 def run_command(command: Command, db: DbSession) -> Result:
     with command_lock:
-        if command.action in {
-            "deadline",
-            "submit_stage",
-            "receive",
-            "accept",
-            "demo_file",
-            "cancel",
-        }:
-            message = work_command(db, command)
-        elif command.action in {"student", "deactivate", "activate"}:
-            message = account_command(db, command)
-        elif command.action in {"topic", "publish_topic", "archive_topic", "apply", "assign"}:
-            message = topic_command(db, command)
-        else:
-            application = db.get(Application, command.primary) if command.primary else None
-            if application is None:
-                raise HTTPException(404, "Заявка не найдена")
-            allow_student(application.student.user)
-            topic = allow_topic(application.topic)
-            decision = decide_application(
-                db,
-                head_for(db, topic.department_id),
-                application.id,
-                ApplicationDecision(comment=command.text or None),
-                approve=command.action == "approve",
-            )
-            message = f"Заявка {decision.id}: {decision.status}"
         with state_lock:
             target = sessions.get(command.session or "")
-            context = f" · {target.role} #{target.user_id}" if target else ""
-            changes.append(
-                f"{datetime.now(UTC).isoformat(timespec='seconds')}{context} · {message}"
+        context = f" · {target.role} #{target.user_id}" if target else ""
+        try:
+            message = execute_command(command, db)
+        except HTTPException as error:
+            add_log(
+                "error",
+                f"{command.action} #{command.primary}{context} · {error.status_code} · {error.detail}",
             )
+            raise
+        add_log("organizer", f"{message}{context}")
         return Result(message=message)

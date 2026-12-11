@@ -10,6 +10,7 @@ from backend.app.api.auth import router as auth_router
 from backend.app.api.read_models import router as read_models_router
 from backend.app.api.stages import router as stages_router
 from backend.app.api.stand import enabled as stand_enabled
+from backend.app.api.stand import log_request as stand_log_request
 from backend.app.api.stand import router as stand_router
 from backend.app.api.supervisor import router as supervisor_router
 from backend.app.api.topics import router as topics_router
@@ -48,6 +49,7 @@ app.include_router(comments_router)
 app.include_router(files_router)
 if stand_enabled:
     app.include_router(stand_router)
+    app.middleware("http")(stand_log_request)
 
 
 @app.get("/health", tags=["service"])
