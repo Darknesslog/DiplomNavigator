@@ -57,6 +57,7 @@ from backend.app.services.stages import (
     receive_submission,
     submit_assignment_stage,
 )
+from backend.app.services.stand_sql import SelectInput, SelectResult, execute_select
 from backend.app.services.supervisor import decide_application
 from backend.app.services.topic import create_topic, lock_topic_lifecycle_rows, moderate_topic
 from backend.app.services.workflow import (
@@ -72,7 +73,7 @@ operator_key = os.getenv("STAND_OPERATOR_KEY", "")
 enabled = (
     ENVIRONMENT == "rehearsal"
     and len(operator_key) >= 14
-    and make_url(DATABASE_URL).database == "dn_candidate"
+    and make_url(DATABASE_URL).database in {"dn_candidate", "dn_rehearsal_a", "dn_rehearsal_b"}
 )
 TOPIC_PREFIX = "[Стенд] "
 DEMO_FILE = "demo-note.txt"
@@ -361,6 +362,17 @@ def diagnostic_query(query: Literal["accounts", "topics", "assignments"], db: Db
     records = [dict(row) for row in db.execute(text(statement)).mappings()]
     add_log("organizer", f"SQL {query} · {len(records)} rows")
     return DiagnosticResult(sql=statement, rows=records)
+
+
+@router.post("/select", dependencies=[Depends(operator)], response_model=SelectResult)
+def select_for_rehearsal(data: SelectInput) -> SelectResult:
+    try:
+        result = execute_select(data.sql)
+    except HTTPException as error:
+        add_log("error", f"Custom SELECT · {error.status_code}")
+        raise
+    add_log("organizer", f"Custom SELECT · {len(result.rows)} rows")
+    return result
 
 
 @router.post("/notifications", dependencies=[Depends(operator)], response_model=Result)

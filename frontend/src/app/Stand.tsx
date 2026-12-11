@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { apiClient, API_BASE_URL } from '../shared/api/client';
 import type { UserProfile } from '../shared/api/auth';
@@ -68,8 +68,8 @@ const actions: Action[] = [
 ];
 const roles: Record<string, string> = { student: 'Студент', nauchruk: 'Научрук', zavkaf: 'Завкафедрой', admin: 'Администратор' };
 
-async function operatorApi<T>(key: string, endpoint: string, body?: object): Promise<T> {
-  const res = await fetch(API_BASE_URL + '/stand/' + endpoint, {
+async function operatorApi<T>(base: string, key: string, endpoint: string, body?: object): Promise<T> {
+  const res = await fetch(base + '/stand/' + endpoint, {
     method: body ? 'POST' : 'GET',
     headers: { 'X-Stand-Key': key, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
@@ -139,7 +139,28 @@ const logLabels: Record<LogEntry['category'], string> = {
   request: 'Запрос', organizer: 'Организатор', error: 'Ошибка',
 };
 
+const connectedStands = [
+  { label: 'Стенд A · заявки', url: import.meta.env.VITE_STAND_API_A },
+  { label: 'Стенд B · этапы', url: import.meta.env.VITE_STAND_API_B },
+].filter((stand): stand is { label: string; url: string } => Boolean(stand.url));
+
 export function StandPanel({ localSession, onClose }: { localSession?: string; onClose?: () => void }) {
+  const [base, setBase] = useState(API_BASE_URL);
+  const selector = !localSession && connectedStands.length > 1 ? <label>Подключение
+    <select value={base} onChange={event => setBase(event.target.value)}>
+      {!connectedStands.some(stand => stand.url === base) && <option value={base}>Текущий стенд</option>}
+      {connectedStands.map(stand => <option key={stand.url} value={stand.url}>{stand.label}</option>)}
+    </select>
+  </label> : null;
+  return <ConnectedStandPanel key={base} base={base} selector={selector}
+    localSession={localSession} onClose={onClose} />;
+}
+
+function ConnectedStandPanel({ base, selector, localSession, onClose }: {
+  base: string; selector: React.ReactNode; localSession?: string; onClose?: () => void;
+}) {
+  const request = useCallback(<T,>(key: string, endpoint: string, body?: object) =>
+    operatorApi<T>(base, key, endpoint, body), [base]);
   const [key, setKey] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [tab, setTab] = useState<Tab>('log');
@@ -169,7 +190,7 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
     setError('');
     setBusy(true);
     try {
-      setOverview(await operatorApi(key, 'overview'));
+      setOverview(await request(key, 'overview'));
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
@@ -181,14 +202,14 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
     if (!connected) return;
     let active = true;
     const interval = setInterval(() => {
-      void operatorApi<Overview>(key, 'overview').then(value => {
+      void request<Overview>(key, 'overview').then(value => {
         if (active) setOverview(value);
       }).catch(problem => {
         if (active) setError((problem as Error).message);
       });
     }, 2500);
     return () => { active = false; clearInterval(interval); };
-  }, [connected, key]);
+  }, [connected, key, request]);
 
   useEffect(() => {
     if (!menu) return;
@@ -244,7 +265,7 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
     setResult('');
     setBusy(true);
     try {
-      const response = await operatorApi<{ message: string }>(key, 'command', {
+      const response = await request<{ message: string }>(key, 'command', {
         action: action.id, primary: row.id,
         secondary: stage?.id || Number(fields.get('secondary')) || null,
         text: String(fields.get('detail') ?? ''),
@@ -254,10 +275,10 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
       });
       setResult(response.message);
       setEditor(null);
-      setOverview(await operatorApi(key, 'overview'));
+      setOverview(await request(key, 'overview'));
     } catch (problem) {
       setError((problem as Error).message);
-      setOverview(await operatorApi<Overview>(key, 'overview').catch(() => overview));
+      setOverview(await request<Overview>(key, 'overview').catch(() => overview));
     } finally {
       setBusy(false);
     }
@@ -293,6 +314,7 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
   return <main className={`stand-panel stand-layout-${layout}`} onClick={() => menu && setMenu(null)}>
     <header>
       <h1>Панель стенда</h1>
+      {selector}
       <label>Вариант <select value={layout} onChange={event => {
         setLayout(event.target.value);
         selectTab('log');
@@ -322,7 +344,7 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
       </nav>
       <section className="stand-content" aria-label={tabs[tab]}>
         {view === 'accounts' ? <StandAccounts accounts={overview.accounts} />
-          : view === 'settings' ? <StandSettings accessKey={key} request={operatorApi}
+          : view === 'settings' ? <StandSettings accessKey={key} request={request}
             accounts={overview.accounts} sessions={overview.sessions} />
           : tab === 'log' ? <>
           <div className="stand-toolbar">

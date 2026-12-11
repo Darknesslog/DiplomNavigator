@@ -4,6 +4,7 @@ export type StandAccount = { id: number; email: string; role: string; is_active:
 type Connection = { session: string; role: string; user_id: number; screen: string; request: string; seen: string };
 type OperatorApi = <T>(key: string, endpoint: string, body?: object) => Promise<T>;
 type QueryResult = { sql: string; rows: Record<string, string | number | boolean | null>[] };
+type SelectResult = { columns: string[]; rows: (string | number | boolean | null)[][]; truncated: boolean };
 
 const clock = new Intl.DateTimeFormat('ru-RU', {
   year: 'numeric', month: '2-digit', day: '2-digit',
@@ -40,6 +41,8 @@ export function StandSettings({ accessKey, request, accounts, sessions }: {
 }) {
   const [catalog, setCatalog] = useState<Record<string, string>>({});
   const [query, setQuery] = useState('accounts');
+  const [customSql, setCustomSql] = useState('SELECT id, status FROM assignments ORDER BY id');
+  const [customResult, setCustomResult] = useState<SelectResult | null>(null);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,6 +64,20 @@ export function StandSettings({ accessKey, request, accounts, sessions }: {
     setResult(null);
     try {
       setResult(await request(accessKey, 'diagnostics/' + query, {}));
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runCustom(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setCustomResult(null);
+    setBusy(true);
+    try {
+      setCustomResult(await request<SelectResult>(accessKey, 'select', { sql: customSql }));
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
@@ -98,6 +115,25 @@ export function StandSettings({ accessKey, request, accounts, sessions }: {
       <button disabled={busy || !catalog[query]} onClick={runQuery}>Выполнить SQL</button>
       {result && <><p>Строк получено: {result.rows.length}</p><pre>{JSON.stringify(result.rows, null, 2)}</pre></>}
     </section>
+    <form onSubmit={runCustom}>
+      <h2>Свой SELECT</h2>
+      <p>Представления <code>users</code>, <code>topics</code>, <code>applications</code>,
+        {' '}<code>assignments</code>, <code>assignment_stage_progress</code> и <code>notifications</code>.
+        До 100 строк за запрос.</p>
+      <label>SQL-запрос <textarea className="stand-sql" rows={5} maxLength={5000} required
+        value={customSql} onChange={event => setCustomSql(event.target.value)} /></label>
+      <button disabled={busy}>Выполнить SELECT</button>
+      {customResult && <>
+        <p>Строк получено: {customResult.rows.length}{customResult.truncated ? ' (первые 100)' : ''}</p>
+        <div className="stand-sql-results">
+          <table className="stand-table">
+            <thead><tr>{customResult.columns.map((column, index) => <th key={index}>{column}</th>)}</tr></thead>
+            <tbody>{customResult.rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) =>
+              <td key={cellIndex}>{cell === null ? 'NULL' : String(cell)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      </>}
+    </form>
     <form onSubmit={sendNotice}>
       <h2>Принудительное уведомление</h2>
       <label>Получатель <select name="recipient" required defaultValue="">
