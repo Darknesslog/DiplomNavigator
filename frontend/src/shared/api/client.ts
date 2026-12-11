@@ -22,6 +22,12 @@ export const apiClient = async <T = unknown>(
     headers,
   });
 
+  if (import.meta.env.VITE_STAND_ENABLED === 'true' && !endpoint.startsWith('/stand/')) {
+    window.dispatchEvent(new CustomEvent('stand-response', {
+      detail: `${options.method ?? 'GET'} ${endpoint.split('?')[0]} · ${response.status}`,
+    }));
+  }
+
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
     const rawDetail = errorData.detail;

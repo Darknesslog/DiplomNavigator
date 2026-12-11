@@ -1,0 +1,35 @@
+.stand-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #16203399;
+  padding: 1rem;
+}
+.stand-panel {
+  background: #fff;
+  color: #162033;
+  padding: 1.5rem;
+  margin: 0 auto;
+  width: min(100%, 48rem);
+  max-height: 92vh;
+  overflow: auto;
+  border-radius: .75rem;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+.stand-panel header { display: flex; justify-content: space-between; gap: 1rem; }
+.stand-panel h2 { margin-top: 1.25rem; }
+.stand-panel form, .stand-panel label { display: grid; gap: .5rem; }
+.stand-panel input, .stand-panel select, .stand-panel button {
+  max-width: 100%;
+  border: 1px solid #8794a8;
+  border-radius: .4rem;
+  padding: .5rem;
+  font: inherit;
+}
+.stand-panel button { justify-self: start; color: white; background: #274c82; }
+.stand-panel button:disabled { opacity: .6; }
+.stand-panel [role="alert"] { color: #a31922; }
+.stand-panel [role="status"] { color: #175732; }
+.stand-panel li { overflow-wrap: anywhere; }

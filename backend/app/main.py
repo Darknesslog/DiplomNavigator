@@ -9,6 +9,8 @@ from backend.app.api.accounts import router as accounts_router
 from backend.app.api.auth import router as auth_router
 from backend.app.api.read_models import router as read_models_router
 from backend.app.api.stages import router as stages_router
+from backend.app.api.stand import enabled as stand_enabled
+from backend.app.api.stand import router as stand_router
 from backend.app.api.supervisor import router as supervisor_router
 from backend.app.api.topics import router as topics_router
 from backend.app.api.work_comments import router as comments_router
@@ -44,6 +46,8 @@ app.include_router(workflows_router)
 app.include_router(stages_router)
 app.include_router(comments_router)
 app.include_router(files_router)
+if stand_enabled:
+    app.include_router(stand_router)
 
 
 @app.get("/health", tags=["service"])
