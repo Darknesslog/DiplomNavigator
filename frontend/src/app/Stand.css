@@ -89,3 +89,36 @@
   .stand-record-action { grid-template-columns: 1fr auto; }
   .stand-record-action span:nth-child(2) { grid-row: 2; }
 }
+
+.stand-panel header { align-items: center; }
+.stand-panel header label { margin-left: auto; }
+.stand-panel .stand-topnav { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.stand-layout-toolbar { background: #17202e; border: 1px solid #455978; }
+.stand-layout-toolbar .stand-topnav button {
+  background: #252f42;
+  border-bottom: 2px solid #52698b;
+}
+.stand-layout-toolbar .stand-topnav button[aria-pressed=true] {
+  background: #35496b;
+  border-bottom-color: #9bbcff;
+}
+.stand-panel .stand-footer {
+  margin-top: .8rem;
+  padding: .45rem .7rem;
+  border-radius: .65rem;
+  background: #202b40;
+  color: #bdcce1;
+  font: .8rem/1.4 ui-monospace, Consolas, monospace;
+}
+.stand-log li { grid-template-columns: minmax(11.5rem, auto) 7rem minmax(0, 1fr); }
+.stand-table { width: 100%; border-collapse: collapse; }
+.stand-table th, .stand-table td { padding: .35rem .5rem; border-bottom: 1px solid #384a64; text-align: left; }
+.stand-table td { overflow-wrap: anywhere; }
+.stand-settings { display: grid; gap: 1rem; }
+.stand-settings section, .stand-settings form { background: #17243b; padding: .8rem; border-radius: .4rem; }
+.stand-settings pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
+.stand-impact { padding: .55rem .7rem; background: #101b2c; border-radius: .4rem; }
+.stand-impact code { color: #b7d3ff; overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  .stand-log li { grid-template-columns: 1fr auto; }
+}

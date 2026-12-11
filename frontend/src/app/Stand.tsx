@@ -2,16 +2,19 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { apiClient, API_BASE_URL } from '../shared/api/client';
 import type { UserProfile } from '../shared/api/auth';
+import { version as frontendVersion } from '../../package.json';
+import { StandAccounts, StandImpact, StandSettings, standMessage, standTime, type StandAccount } from './StandTools';
 import './Stand.css';
 
 export const standEnabled = import.meta.env.VITE_STAND_ENABLED === 'true';
 const session = Array.from(crypto.getRandomValues(new Uint8Array(16)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
-type Row = { id: number; label: string; state: string; stages: Row[] };
+type Row = { id: number; label: string; state: string; due_at: string | null; stages: Row[] };
 type LogEntry = { id: number; time: string; category: 'request' | 'organizer' | 'error'; message: string };
-type Session = { session: string; screen: string; request: string; role: string; user_id: number };
+type Session = { session: string; screen: string; request: string; role: string; user_id: number; seen: string };
 type Overview = {
+  accounts: StandAccount[];
   sessions: Session[];
   works: Row[];
   topics: Row[];
@@ -127,9 +130,10 @@ export function StandMonitor({ profile }: { profile: UserProfile | null }) {
 type Selection = { resource: Resource; row: Row; stage?: Row };
 type Menu = Selection & { x: number; y: number };
 type Tab = 'log' | 'sessions' | Resource;
+type View = 'commands' | 'accounts' | 'settings' | 'log';
 const tabs: Record<Tab, string> = {
-  log: 'Журнал', sessions: 'Сессии', works: 'Работы и этапы',
-  topics: 'Темы', applications: 'Заявки', students: 'Студенты',
+  log: 'Журнал', sessions: 'Сессии', students: 'Студенты',
+  topics: 'Темы', works: 'Работы и этапы', applications: 'Заявки',
 };
 const logLabels: Record<LogEntry['category'], string> = {
   request: 'Запрос', organizer: 'Организатор', error: 'Ошибка',
@@ -139,6 +143,11 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
   const [key, setKey] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [tab, setTab] = useState<Tab>('log');
+  const [view, setView] = useState<View>('log');
+  const [layout, setLayout] = useState(() =>
+    new URLSearchParams(window.location.search).get('layout') === 'classic' ? 'classic' : 'toolbar',
+  );
+  const [editorTarget, setEditorTarget] = useState('');
   const [logFilter, setLogFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [pausedLog, setPausedLog] = useState<LogEntry[] | null>(null);
@@ -195,10 +204,25 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
 
   function selectTab(value: Tab) {
     setTab(value);
+    setView(value === 'log' ? 'log' : 'commands');
     setMenu(null);
     setEditor(null);
     setError('');
     setResult('');
+  }
+
+  function selectView(value: View) {
+    if (value === 'commands') {
+      selectTab('students');
+    } else {
+      selectTab('log');
+      setView(value);
+      if (value === 'log') {
+        setLogFilter('all');
+        setSearch('');
+        setPausedLog(null);
+      }
+    }
   }
 
   function showMenu(selection: Selection, x: number, y: number) {
@@ -253,7 +277,7 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
         showMenu(selection, bounds.left, bounds.bottom);
       }}>
         <span>#{item.id} {item.label}</span>
-        <span>{item.state}</span>
+        <span><code>{item.state}</code>{item.due_at && ' · ' + standTime(item.due_at)}</span>
         <span aria-hidden="true">⋯</span>
       </button>
       {!selection.stage && item.stages.length > 0 && <ul>
@@ -266,24 +290,41 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
     (logFilter === 'all' || entry.category === logFilter) &&
     entry.message.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  return <main className="stand-panel" onClick={() => menu && setMenu(null)}>
+  return <main className={`stand-panel stand-layout-${layout}`} onClick={() => menu && setMenu(null)}>
     <header>
       <h1>Панель стенда</h1>
+      <label>Вариант <select value={layout} onChange={event => {
+        setLayout(event.target.value);
+        selectTab('log');
+      }}>
+        <option value="toolbar">С верхней строкой</option>
+        <option value="classic">Классический</option>
+      </select></label>
       {onClose && <button type="button" onClick={onClose}>Закрыть</button>}
     </header>
     {error && <p role="alert">{error}</p>}
-    {result && <p role="status">{result}</p>}
+    {result && <p role="status">{standMessage(result)}</p>}
     {!overview ? <form onSubmit={connect} className="stand-login">
       <label>Ключ организатора <input type="password" autoComplete="off" required
         value={key} onChange={event => setKey(event.target.value)} /></label>
       <button disabled={busy}>Подключиться</button>
-    </form> : <div className="stand-grid">
+    </form> : <>
+      {layout === 'toolbar' && <nav className="stand-topnav" aria-label="Общие разделы">
+        <button aria-pressed={view === 'commands'} onClick={() => selectView('commands')}>Команды</button>
+        <button aria-pressed={view === 'accounts'} onClick={() => selectView('accounts')}>Пользователи (все)</button>
+        <button aria-pressed={view === 'settings'} onClick={() => selectView('settings')}>Настройки</button>
+        <button aria-pressed={view === 'log'} onClick={() => selectView('log')}>Журнал (все логи)</button>
+      </nav>}
+      <div className="stand-grid">
       <nav aria-label="Разделы панели">
         {(Object.keys(tabs) as Tab[]).map(value => <button key={value} type="button"
           aria-pressed={tab === value} onClick={() => selectTab(value)}>{tabs[value]}</button>)}
       </nav>
       <section className="stand-content" aria-label={tabs[tab]}>
-        {tab === 'log' ? <>
+        {view === 'accounts' ? <StandAccounts accounts={overview.accounts} />
+          : view === 'settings' ? <StandSettings accessKey={key} request={operatorApi}
+            accounts={overview.accounts} sessions={overview.sessions} />
+          : tab === 'log' ? <>
           <div className="stand-toolbar">
             <label>Тип события <select value={logFilter} onChange={event => setLogFilter(event.target.value)}>
               <option value="all">Все события</option>
@@ -297,9 +338,9 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
           </div>
           {logs.length ? <ol className="stand-log">{logs.map(event =>
             <li key={event.id} data-category={event.category}>
-              <time dateTime={event.time}>{new Date(event.time).toLocaleTimeString('ru-RU')}</time>
+              <time dateTime={event.time}>{standTime(event.time)}</time>
               <span>{logLabels[event.category]}</span>
-              <span>{event.message}</span>
+              <span>{standMessage(event.message)}</span>
             </li>,
           )}</ol> : <p>Событий пока нет.</p>}
         </> : tab === 'sessions' ? <>
@@ -326,9 +367,11 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
         {editor && <form ref={editorForm} className="stand-editor" onSubmit={apply} key={editor.action.id + ':' + editor.row.id + ':' + editor.stage?.id}>
           <h2>{editor.action.label}</h2>
           <p>#{editor.row.id} {editor.stage ? editor.stage.label : editor.row.label}</p>
-          {editor.action.states && <label>Новое состояние <select name="state" required defaultValue="">
+          <StandImpact action={editor.action.id} current={(editor.stage ?? editor.row).state} target={editorTarget} />
+          {editor.action.states && <label>Новое состояние <select name="state" required value={editorTarget}
+            onChange={event => setEditorTarget(event.target.value)}>
             <option value="" disabled>Выберите состояние</option>
-            {editor.action.states.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            {editor.action.states.map(([value]) => <option key={value} value={value}>{value}</option>)}
           </select></label>}
           {editor.action.id === 'work_progress' && <label>Ручной прогресс, % <input name="percent" type="number" min="0" max="100" defaultValue="0" required /></label>}
           {editor.action.student && <label>Студент <select name="secondary" required defaultValue="">
@@ -348,11 +391,13 @@ export function StandPanel({ localSession, onClose }: { localSession?: string; o
         {actions.filter(action => action.resource === menu.resource && Boolean(action.stage) === Boolean(menu.stage))
           .map(action => <button key={action.id} type="button" role="menuitem" onClick={() => {
             setEditor({ ...menu, action });
+            setEditorTarget('');
             setMenu(null);
             setResult('');
             setError('');
           }}>{action.label}</button>)}
       </div>}
-    </div>}
+    </div></>}
+    <footer className="stand-footer">DN Admin Mode :: GUI - Darknesslog | DNAM v0.1 | {frontendVersion}</footer>
   </main>;
 }

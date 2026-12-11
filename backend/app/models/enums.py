@@ -119,6 +119,7 @@ class NotificationKind(StrEnum):
     SUPERVISOR_LOAD_WARNING = "supervisor_load_warning"
     STAGE_DEADLINE_CHANGED = "stage_deadline_changed"
     ASSIGNMENT_CANCELLED = "assignment_cancelled"
+    STAND_NOTICE = "stand_notice"
 
 
 def db_enum(enum_cls: type[StrEnum], name: str, length: int = 32) -> Enum:

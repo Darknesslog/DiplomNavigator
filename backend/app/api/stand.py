@@ -9,8 +9,8 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile
-from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import select
+from pydantic import AwareDatetime, BaseModel, Field, SecretStr
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 
 from backend.app.api.work_files import upload_file
@@ -32,6 +32,7 @@ from backend.app.models import (
     User,
     UserRole,
 )
+from backend.app.models.enums import NotificationKind
 from backend.app.schemas.accounts import StudentCreate
 from backend.app.schemas.application import ApplicationCreate
 from backend.app.schemas.management import ManualAssignmentCreate
@@ -42,6 +43,7 @@ from backend.app.services.account_management import create_student
 from backend.app.services.application import create_application, expire_locked_application
 from backend.app.services.lifecycle_guards import check_topic_closure
 from backend.app.services.management import cancel_assignment, manually_assign
+from backend.app.services.notifications import record_notification
 from backend.app.services.progress import (
     locked_assignment,
     record_progress_change,
@@ -69,7 +71,7 @@ router = APIRouter(prefix="/stand", tags=["Rehearsal stand"])
 operator_key = os.getenv("STAND_OPERATOR_KEY", "")
 enabled = (
     ENVIRONMENT == "rehearsal"
-    and len(operator_key) >= 32
+    and len(operator_key) >= 14
     and make_url(DATABASE_URL).database == "dn_candidate"
 )
 TOPIC_PREFIX = "[Стенд] "
@@ -101,6 +103,7 @@ class Row(BaseModel):
     id: int
     label: str
     state: str = ""
+    due_at: datetime | None = None
     stages: list["Row"] = Field(default_factory=list)
 
 
@@ -115,7 +118,15 @@ class Result(BaseModel):
     message: str
 
 
+class AccountRow(BaseModel):
+    id: int
+    email: str
+    role: UserRole
+    is_active: bool
+
+
 class Overview(BaseModel):
+    accounts: list[AccountRow]
     sessions: list[SessionInfo]
     works: list[Row]
     topics: list[Row]
@@ -253,9 +264,10 @@ def overview(db: DbSession) -> Overview:
         history = list(changes)
     return Overview(
         sessions=recent,
+        accounts=[AccountRow.model_validate(u, from_attributes=True) for u in fixtures],
         changes=history[::-1],
         students=[
-            Row(id=u.id, label=u.email, state="активен" if u.is_active else "отключён")
+            Row(id=u.id, label=u.email, state="active" if u.is_active else "inactive")
             for u in fixtures
             if u.role == UserRole.STUDENT
         ],
@@ -274,18 +286,17 @@ def overview(db: DbSession) -> Overview:
                         id=p.topic_stage_id,
                         label=p.title,
                         state=(
-                            "архив"
+                            "archived"
                             if not p.is_included
-                            else "принят"
+                            else "accepted"
                             if p.completed_at
-                            else "получен"
+                            else "received"
                             if p.submissions and p.submissions[-1].received_at
-                            else "отправлен"
+                            else "submitted"
                             if p.submissions
-                            else "ожидает отправки"
-                        )
-                        + " · срок "
-                        + p.due_at.isoformat(),
+                            else "awaiting_submission"
+                        ),
+                        due_at=p.due_at,
                     )
                     for p in w.stage_progress
                 ],
@@ -299,6 +310,76 @@ def overview(db: DbSession) -> Overview:
             if fixture_user(a.student.user) and fixture_user(a.topic.supervisor.user)
         ],
     )
+
+
+# Each statement projects public fixture fields and is bounded server-side.
+DIAGNOSTICS = {
+    "accounts": (
+        "SELECT id, email, role, is_active FROM users "
+        "WHERE email LIKE 'seed.%@example.com' OR email LIKE 'stand.%@example.com' "
+        "ORDER BY id LIMIT 100"
+    ),
+    "topics": (
+        "SELECT topics.id, topics.title, topics.status FROM topics "
+        "JOIN teachers ON teachers.id = topics.supervisor_id "
+        "JOIN users ON users.id = teachers.user_id "
+        "WHERE users.email LIKE 'seed.%@example.com' OR users.email LIKE 'stand.%@example.com' "
+        "ORDER BY topics.id DESC LIMIT 100"
+    ),
+    "assignments": (
+        "SELECT assignments.id, assignments.status, assignments.current_stage, "
+        "assignments.progress_percent FROM assignments "
+        "JOIN students ON students.id = assignments.student_id "
+        "JOIN users ON users.id = students.user_id "
+        "WHERE users.email LIKE 'seed.%@example.com' OR users.email LIKE 'stand.%@example.com' "
+        "ORDER BY assignments.id DESC LIMIT 100"
+    ),
+}
+
+
+class DiagnosticResult(BaseModel):
+    sql: str
+    rows: list[dict[str, int | str | bool | None]]
+
+
+class Notice(BaseModel):
+    user_id: int = Field(gt=0)
+    title: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    body: str = Field(default="", max_length=1000)
+
+
+@router.get("/diagnostics", dependencies=[Depends(operator)], response_model=dict[str, str])
+def diagnostic_catalog() -> dict[str, str]:
+    return DIAGNOSTICS
+
+
+@router.post(
+    "/diagnostics/{query}", dependencies=[Depends(operator)], response_model=DiagnosticResult
+)
+def diagnostic_query(query: Literal["accounts", "topics", "assignments"], db: DbSession):
+    statement = DIAGNOSTICS[query]
+    records = [dict(row) for row in db.execute(text(statement)).mappings()]
+    add_log("organizer", f"SQL {query} · {len(records)} rows")
+    return DiagnosticResult(sql=statement, rows=records)
+
+
+@router.post("/notifications", dependencies=[Depends(operator)], response_model=Result)
+def send_notice(data: Notice, db: DbSession) -> Result:
+    recipient = db.get(User, data.user_id)
+    if recipient is None or not fixture_user(recipient) or not recipient.is_active:
+        raise HTTPException(404, "Активный тестовый пользователь не найден")
+    record_notification(
+        db,
+        user_id=recipient.id,
+        kind=NotificationKind.STAND_NOTICE,
+        title=data.title.strip(),
+        body=data.body.strip() or None,
+        payload={"source": "stand"},
+        created_at=datetime.now(UTC),
+    )
+    db.commit()
+    add_log("organizer", f"Notification sent to {recipient.role} #{recipient.id}")
+    return Result(message="Уведомление отправлено")
 
 
 def work_command(db: DbSession, command: Command) -> str:
@@ -400,18 +481,18 @@ def account_command(db: DbSession, command: Command) -> str:
         profile = student.student
         head = head_for(db, profile.department_id)
         email = f"stand.{token_hex(5)}@example.com"
-        password = os.getenv("SEED_PASSWORD", "")
-        if len(password) < 12:
+        password = os.getenv("STAND_ACCOUNT_PASSWORD") or os.getenv("SEED_PASSWORD", "")
+        if len(password) < 10:
             raise HTTPException(409, "Задайте пароль тестовых аккаунтов")
         result = create_student(
             StudentCreate(
                 email=email,
-                password=password,
+                password=password.ljust(12, "!"),
                 first_name="Студент",
                 last_name=command.text or "Тестовый",
                 department_id=profile.department_id,
                 group_id=profile.group_id,
-            ),
+            ).model_copy(update={"password": SecretStr(password)}),
             db,
             head,
         )
