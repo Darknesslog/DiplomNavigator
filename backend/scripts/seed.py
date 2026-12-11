@@ -270,6 +270,12 @@ def seed_topics(
 
 def main() -> None:
     """Load all development fixtures in foreign-key order."""
+    mockdata = load_json("mockdata.json")
+    if "users" in mockdata:
+        from backend.scripts.import_mock_fixtures import import_fixture
+
+        import_fixture(mockdata)
+        return
     password = os.getenv("SEED_PASSWORD", "")
     if not 12 <= len(password) <= 128:
         raise SystemExit("Set SEED_PASSWORD to 12..128 characters before loading demo users")

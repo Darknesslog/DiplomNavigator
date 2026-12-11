@@ -1,98 +1,557 @@
 {
-  "heads": [
+  "departments": [
     {
-      "email": "seed.head.pi@example.com",
-      "first_name": "Елена",
-      "last_name": "Волкова",
-      "middle_name": "Сергеевна",
-      "department_short_name": "ПИ",
-      "position": "заведующая кафедрой",
-      "academic_degree": "кандидат технических наук",
-      "max_students": 20
+      "id": "DEP-IT",
+      "name": "Кафедра информационных технологий и компьютерной безопасности"
     },
     {
-      "email": "seed.head.is@example.com",
-      "first_name": "Алексей",
-      "last_name": "Морозов",
-      "middle_name": "Викторович",
-      "department_short_name": "ИС",
-      "position": "заведующий кафедрой",
-      "academic_degree": "кандидат технических наук",
-      "max_students": 20
+      "id": "DEP-IE",
+      "name": "Кафедра инженерных технологий и экономики"
     }
   ],
-  "supervisors": [
+  "programs": [
     {
-      "email": "seed.supervisor.pi@example.com",
-      "first_name": "Анна",
-      "last_name": "Петрова",
-      "middle_name": "Игоревна",
-      "department_short_name": "ПИ",
-      "position": "доцент",
-      "academic_degree": "кандидат технических наук",
-      "max_students": 8
+      "code": "09.03.02",
+      "name": "Информационные системы и технологии",
+      "level": "bachelor",
+      "area": "it",
+      "department_id": "DEP-IT"
     },
     {
-      "email": "seed.supervisor.is@example.com",
-      "first_name": "Михаил",
-      "last_name": "Соколов",
-      "middle_name": "Алексеевич",
-      "department_short_name": "ИС",
-      "position": "старший преподаватель",
-      "academic_degree": null,
-      "max_students": 8
+      "code": "09.04.02",
+      "name": "Информационные системы и технологии",
+      "level": "master",
+      "area": "it",
+      "department_id": "DEP-IT"
+    },
+    {
+      "code": "10.05.01",
+      "name": "Компьютерная безопасность",
+      "level": "specialist",
+      "area": "it",
+      "department_id": "DEP-IT"
+    },
+    {
+      "code": "38.03.01",
+      "name": "Экономика",
+      "level": "bachelor",
+      "area": "economics",
+      "department_id": "DEP-IE"
+    },
+    {
+      "code": "38.04.01",
+      "name": "Экономика",
+      "level": "master",
+      "area": "economics",
+      "department_id": "DEP-IE"
+    },
+    {
+      "code": "38.05.01",
+      "name": "Экономическая безопасность",
+      "level": "specialist",
+      "area": "economics",
+      "department_id": "DEP-IE"
+    },
+    {
+      "code": "15.03.04",
+      "name": "Автоматизация технологических процессов и производств",
+      "level": "bachelor",
+      "area": "engineering",
+      "department_id": "DEP-IE"
+    },
+    {
+      "code": "15.04.04",
+      "name": "Автоматизация технологических процессов и производств",
+      "level": "master",
+      "area": "engineering",
+      "department_id": "DEP-IE"
+    },
+    {
+      "code": "24.05.02",
+      "name": "Проектирование авиационных и ракетных двигателей",
+      "level": "specialist",
+      "area": "engineering",
+      "department_id": "DEP-IE"
     }
   ],
-  "students": [
+  "users": [
     {
-      "email": "seed.student.1@example.com",
-      "first_name": "Иван",
-      "last_name": "Кузнецов",
-      "middle_name": "Олегович",
-      "group_name": "ПИ-41",
-      "department_short_name": "ПИ",
-      "record_book_number": "SEED-PI-001",
-      "admission_year": 2022
-    },
-    {
-      "email": "seed.student.2@example.com",
-      "first_name": "Мария",
-      "last_name": "Орлова",
-      "middle_name": "Дмитриевна",
-      "group_name": "ПИ-41",
-      "department_short_name": "ПИ",
-      "record_book_number": "SEED-PI-002",
-      "admission_year": 2022
-    },
-    {
-      "email": "seed.student.3@example.com",
-      "first_name": "Алексей",
-      "last_name": "Морозов",
+      "id": "U001",
+      "email": "dn_master@yandex.ru",
+      "role": "admin",
+      "last_name": "Волков",
+      "first_name": "Андрей",
       "middle_name": "Сергеевич",
-      "group_name": "ПИ-41",
-      "department_short_name": "ПИ",
-      "record_book_number": "SEED-PI-003",
-      "admission_year": 2022
+      "department_id": null
     },
     {
-      "email": "seed.student.4@example.com",
+      "id": "U002",
+      "email": "dmitry_sokolov@example.com",
+      "role": "zavkaf",
+      "last_name": "Соколов",
+      "first_name": "Дмитрий",
+      "middle_name": "Павлович",
+      "department_id": "DEP-IT"
+    },
+    {
+      "id": "U003",
+      "email": "elena_morozova@example.com",
+      "role": "zavkaf",
+      "last_name": "Морозова",
       "first_name": "Елена",
-      "last_name": "Волкова",
-      "middle_name": "Андреевна",
-      "group_name": "ИС-41",
-      "department_short_name": "ИС",
-      "record_book_number": "SEED-IS-001",
-      "admission_year": 2022
+      "middle_name": "Викторовна",
+      "department_id": "DEP-IE"
     },
     {
-      "email": "seed.student.5@example.com",
-      "first_name": "Даниил",
-      "last_name": "Лебедев",
+      "id": "U004",
+      "email": "igor_krylov@example.com",
+      "role": "nauchruk",
+      "last_name": "Крылов",
+      "first_name": "Игорь",
+      "middle_name": "Натанович",
+      "department_id": "DEP-IT",
+      "position": "Доцент",
+      "program_codes": [
+        "09.03.02",
+        "09.04.02"
+      ],
+      "max_students": 6
+    },
+    {
+      "id": "U005",
+      "email": "anna_lebedeva@example.com",
+      "role": "nauchruk",
+      "last_name": "Лебедева",
+      "first_name": "Анна",
+      "middle_name": "Марковна",
+      "department_id": "DEP-IT",
+      "position": "Старший преподаватель",
+      "program_codes": [
+        "09.03.02",
+        "10.05.01"
+      ],
+      "max_students": 5
+    },
+    {
+      "id": "U006",
+      "email": "pavel_gusev@example.com",
+      "role": "nauchruk",
+      "last_name": "Гусев",
+      "first_name": "Павел",
+      "middle_name": "Аркадьевич",
+      "department_id": "DEP-IT",
+      "position": "Профессор",
+      "program_codes": [
+        "09.04.02",
+        "10.05.01"
+      ],
+      "max_students": 4
+    },
+    {
+      "id": "U007",
+      "email": "maria_tikhonova@example.com",
+      "role": "nauchruk",
+      "last_name": "Тихонова",
+      "first_name": "Мария",
+      "middle_name": "Львовна",
+      "department_id": "DEP-IE",
+      "position": "Доцент",
+      "program_codes": [
+        "38.03.01",
+        "38.04.01",
+        "38.05.01"
+      ],
+      "max_students": 8
+    },
+    {
+      "id": "U008",
+      "email": "sergey_fomin@example.com",
+      "role": "nauchruk",
+      "last_name": "Фомин",
+      "first_name": "Сергей",
+      "middle_name": "Валерьевич",
+      "department_id": "DEP-IE",
+      "position": "Доцент",
+      "program_codes": [
+        "15.03.04",
+        "15.04.04"
+      ],
+      "max_students": 6
+    },
+    {
+      "id": "U009",
+      "email": "viktor_orlov@example.com",
+      "role": "nauchruk",
+      "last_name": "Орлов",
+      "first_name": "Виктор",
+      "middle_name": "Степанович",
+      "department_id": "DEP-IE",
+      "position": "Профессор",
+      "program_codes": [
+        "15.04.04",
+        "24.05.02"
+      ],
+      "max_students": 3
+    },
+    {
+      "id": "U010",
+      "email": "artem_nikitin@example.com",
+      "role": "student",
+      "last_name": "Никитин",
+      "first_name": "Артём",
+      "middle_name": "Игоревич",
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "group_name": "ИСТ-23-1",
+      "record_book_number": "230901"
+    },
+    {
+      "id": "U011",
+      "email": "polina_zakharova@example.com",
+      "role": "student",
+      "last_name": "Захарова",
+      "first_name": "Полина",
+      "middle_name": "Денисовна",
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "group_name": "ИСТ-23-1",
+      "record_book_number": "230902"
+    },
+    {
+      "id": "U012",
+      "email": "maksim_solovev@example.com",
+      "role": "student",
+      "last_name": "Соловьёв",
+      "first_name": "Максим",
       "middle_name": "Романович",
-      "group_name": "ИС-41",
-      "department_short_name": "ИС",
-      "record_book_number": "SEED-IS-002",
-      "admission_year": 2022
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "group_name": "ИСТ-23-1",
+      "record_book_number": "230903"
+    },
+    {
+      "id": "U013",
+      "email": "ksenia_belyaeva@example.com",
+      "role": "student",
+      "last_name": "Беляева",
+      "first_name": "Ксения",
+      "middle_name": "Андреевна",
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "group_name": "ИСТ-23-1",
+      "record_book_number": "230904"
+    },
+    {
+      "id": "U014",
+      "email": "ilya_gromov@example.com",
+      "role": "student",
+      "last_name": "Громов",
+      "first_name": "Илья",
+      "middle_name": "Константинович",
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "group_name": "ИСТ-23-1",
+      "record_book_number": "230905"
+    },
+    {
+      "id": "U015",
+      "email": "daniil_efimov@example.com",
+      "role": "student",
+      "last_name": "Ефимов",
+      "first_name": "Даниил",
+      "middle_name": "Олегович",
+      "department_id": "DEP-IT",
+      "program_code": "09.04.02",
+      "group_name": "ИСТМ-25-1",
+      "record_book_number": "250901"
+    },
+    {
+      "id": "U016",
+      "email": "alisa_kudryavtseva@example.com",
+      "role": "student",
+      "last_name": "Кудрявцева",
+      "first_name": "Алиса",
+      "middle_name": "Петровна",
+      "department_id": "DEP-IT",
+      "program_code": "09.04.02",
+      "group_name": "ИСТМ-25-1",
+      "record_book_number": "250902"
+    },
+    {
+      "id": "U017",
+      "email": "georgy_panov@example.com",
+      "role": "student",
+      "last_name": "Панов",
+      "first_name": "Георгий",
+      "middle_name": "Ильич",
+      "department_id": "DEP-IT",
+      "program_code": "09.04.02",
+      "group_name": "ИСТМ-25-1",
+      "record_book_number": "250903"
+    },
+    {
+      "id": "U018",
+      "email": "daria_saveleva@example.com",
+      "role": "student",
+      "last_name": "Савельева",
+      "first_name": "Дарья",
+      "middle_name": "Максимовна",
+      "department_id": "DEP-IT",
+      "program_code": "09.04.02",
+      "group_name": "ИСТМ-25-1",
+      "record_book_number": "250904"
+    },
+    {
+      "id": "U019",
+      "email": "timur_loginov@example.com",
+      "role": "student",
+      "last_name": "Логинов",
+      "first_name": "Тимур",
+      "middle_name": "Русланович",
+      "department_id": "DEP-IT",
+      "program_code": "09.04.02",
+      "group_name": "ИСТМ-25-1",
+      "record_book_number": "250905"
+    },
+    {
+      "id": "U020",
+      "email": "egor_markov@example.com",
+      "role": "student",
+      "last_name": "Марков",
+      "first_name": "Егор",
+      "middle_name": "Дмитриевич",
+      "department_id": "DEP-IT",
+      "program_code": "10.05.01",
+      "group_name": "КБ-21-1",
+      "record_book_number": "211001"
+    },
+    {
+      "id": "U021",
+      "email": "sofya_vlasova@example.com",
+      "role": "student",
+      "last_name": "Власова",
+      "first_name": "Софья",
+      "middle_name": "Артёмовна",
+      "department_id": "DEP-IT",
+      "program_code": "10.05.01",
+      "group_name": "КБ-21-1",
+      "record_book_number": "211002"
+    },
+    {
+      "id": "U022",
+      "email": "nikita_dyakov@example.com",
+      "role": "student",
+      "last_name": "Дьяков",
+      "first_name": "Никита",
+      "middle_name": "Сергеевич",
+      "department_id": "DEP-IT",
+      "program_code": "10.05.01",
+      "group_name": "КБ-21-1",
+      "record_book_number": "211003"
+    },
+    {
+      "id": "U023",
+      "email": "eva_komarova@example.com",
+      "role": "student",
+      "last_name": "Комарова",
+      "first_name": "Ева",
+      "middle_name": "Тимофеевна",
+      "department_id": "DEP-IT",
+      "program_code": "10.05.01",
+      "group_name": "КБ-21-1",
+      "record_book_number": "211004"
+    },
+    {
+      "id": "U024",
+      "email": "alexander_yudin@example.com",
+      "role": "student",
+      "last_name": "Юдин",
+      "first_name": "Александр",
+      "middle_name": "Львович",
+      "department_id": "DEP-IT",
+      "program_code": "10.05.01",
+      "group_name": "КБ-21-1",
+      "record_book_number": "211005"
+    },
+    {
+      "id": "U025",
+      "email": "matvey_agafonov@example.com",
+      "role": "student",
+      "last_name": "Агафонов",
+      "first_name": "Матвей",
+      "middle_name": "Кириллович",
+      "department_id": "DEP-IE",
+      "program_code": "38.03.01",
+      "group_name": "ЭК-23-1",
+      "record_book_number": "233801"
+    },
+    {
+      "id": "U026",
+      "email": "varvara_nosova@example.com",
+      "role": "student",
+      "last_name": "Носова",
+      "first_name": "Варвара",
+      "middle_name": "Евгеньевна",
+      "department_id": "DEP-IE",
+      "program_code": "38.03.01",
+      "group_name": "ЭК-23-1",
+      "record_book_number": "233802"
+    },
+    {
+      "id": "U027",
+      "email": "lev_tretyakov@example.com",
+      "role": "student",
+      "last_name": "Третьяков",
+      "first_name": "Лев",
+      "middle_name": "Артурович",
+      "department_id": "DEP-IE",
+      "program_code": "38.03.01",
+      "group_name": "ЭК-23-1",
+      "record_book_number": "233803"
+    },
+    {
+      "id": "U028",
+      "email": "anastasia_shilova@example.com",
+      "role": "student",
+      "last_name": "Шилова",
+      "first_name": "Анастасия",
+      "middle_name": "Романовна",
+      "department_id": "DEP-IE",
+      "program_code": "38.04.01",
+      "group_name": "ЭКМ-25-1",
+      "record_book_number": "253801"
+    },
+    {
+      "id": "U029",
+      "email": "mark_bogdanov@example.com",
+      "role": "student",
+      "last_name": "Богданов",
+      "first_name": "Марк",
+      "middle_name": "Вадимович",
+      "department_id": "DEP-IE",
+      "program_code": "38.04.01",
+      "group_name": "ЭКМ-25-1",
+      "record_book_number": "253802"
+    },
+    {
+      "id": "U030",
+      "email": "roman_seleznev@example.com",
+      "role": "student",
+      "last_name": "Селезнёв",
+      "first_name": "Роман",
+      "middle_name": "Антонович",
+      "department_id": "DEP-IE",
+      "program_code": "38.05.01",
+      "group_name": "ЭБ-21-1",
+      "record_book_number": "213801"
+    },
+    {
+      "id": "U031",
+      "email": "milana_karpova@example.com",
+      "role": "student",
+      "last_name": "Карпова",
+      "first_name": "Милана",
+      "middle_name": "Ярославовна",
+      "department_id": "DEP-IE",
+      "program_code": "38.05.01",
+      "group_name": "ЭБ-21-1",
+      "record_book_number": "213802"
+    },
+    {
+      "id": "U032",
+      "email": "gleb_ustinov@example.com",
+      "role": "student",
+      "last_name": "Устинов",
+      "first_name": "Глеб",
+      "middle_name": "Максимович",
+      "department_id": "DEP-IE",
+      "program_code": "38.05.01",
+      "group_name": "ЭБ-21-1",
+      "record_book_number": "213803"
+    },
+    {
+      "id": "U033",
+      "email": "stepan_kazakov@example.com",
+      "role": "student",
+      "last_name": "Казаков",
+      "first_name": "Степан",
+      "middle_name": "Андреевич",
+      "department_id": "DEP-IE",
+      "program_code": "15.03.04",
+      "group_name": "АТП-23-1",
+      "record_book_number": "231501"
+    },
+    {
+      "id": "U034",
+      "email": "olga_mishina@example.com",
+      "role": "student",
+      "last_name": "Мишина",
+      "first_name": "Ольга",
+      "middle_name": "Денисовна",
+      "department_id": "DEP-IE",
+      "program_code": "15.03.04",
+      "group_name": "АТП-23-1",
+      "record_book_number": "231502"
+    },
+    {
+      "id": "U035",
+      "email": "artur_ermakov@example.com",
+      "role": "student",
+      "last_name": "Ермаков",
+      "first_name": "Артур",
+      "middle_name": "Павлович",
+      "department_id": "DEP-IE",
+      "program_code": "15.04.04",
+      "group_name": "АТПМ-25-1",
+      "record_book_number": "251501"
+    },
+    {
+      "id": "U036",
+      "email": "veronika_tsareva@example.com",
+      "role": "student",
+      "last_name": "Царёва",
+      "first_name": "Вероника",
+      "middle_name": "Ильинична",
+      "department_id": "DEP-IE",
+      "program_code": "15.04.04",
+      "group_name": "АТПМ-25-1",
+      "record_book_number": "251502"
+    },
+    {
+      "id": "U037",
+      "email": "kirill_zhdanov@example.com",
+      "role": "student",
+      "last_name": "Жданов",
+      "first_name": "Кирилл",
+      "middle_name": "Олегович",
+      "department_id": "DEP-IE",
+      "program_code": "15.04.04",
+      "group_name": "АТПМ-25-1",
+      "record_book_number": "251503"
+    },
+    {
+      "id": "U038",
+      "email": "vyacheslav_subbotin@example.com",
+      "role": "student",
+      "last_name": "Субботин",
+      "first_name": "Вячеслав",
+      "middle_name": "Игоревич",
+      "department_id": "DEP-IE",
+      "program_code": "24.05.02",
+      "group_name": "АРД-21-1",
+      "record_book_number": "212401"
+    },
+    {
+      "id": "U039",
+      "email": "taisia_abramova@example.com",
+      "role": "student",
+      "last_name": "Абрамова",
+      "first_name": "Таисия",
+      "middle_name": "Николаевна",
+      "department_id": "DEP-IE",
+      "program_code": "24.05.02",
+      "group_name": "АРД-21-1",
+      "record_book_number": "212402"
     }
   ]
 }
