@@ -13,6 +13,7 @@ from backend.app.models import (
     Student,
     Teacher,
     Topic,
+    TopicStatus,
     User,
     UserRole,
 )
@@ -47,6 +48,7 @@ def assignment_query() -> Select[tuple[Assignment]]:
         selectinload(Assignment.student).selectinload(Student.group),
         selectinload(Assignment.topic),
         selectinload(Assignment.progress_history),
+        selectinload(Assignment.stage_progress),
     )
 
 
@@ -209,8 +211,8 @@ def supervisor_student(db: Session, actor: User, student_id: int) -> StudentDeta
     )
 
 
-def workload_query() -> Select[tuple[Teacher, int]]:
-    """Count active assignments once and retain supervisors with zero load."""
+def workload_query() -> Select[tuple[Teacher, int, int]]:
+    """Calculate actual and planned load while retaining supervisors with zero load."""
     loads = (
         select(
             Assignment.supervisor_id,
@@ -220,9 +222,27 @@ def workload_query() -> Select[tuple[Teacher, int]]:
         .group_by(Assignment.supervisor_id)
         .subquery()
     )
+    plans = (
+        select(
+            Topic.supervisor_id,
+            func.sum(Topic.max_students).label("planned_load"),
+        )
+        .where(
+            Topic.status.in_(
+                (TopicStatus.DRAFT, TopicStatus.CHANGES_REQUESTED, TopicStatus.PUBLISHED)
+            )
+        )
+        .group_by(Topic.supervisor_id)
+        .subquery()
+    )
     return (
-        select(Teacher, func.coalesce(loads.c.current_load, 0))
+        select(
+            Teacher,
+            func.coalesce(loads.c.current_load, 0),
+            func.coalesce(plans.c.planned_load, 0),
+        )
         .outerjoin(loads, loads.c.supervisor_id == Teacher.id)
+        .outerjoin(plans, plans.c.supervisor_id == Teacher.id)
         .join(Teacher.user)
         .where(
             User.role.in_((UserRole.NAUCHRUK, UserRole.ZAVKAF)),
@@ -232,7 +252,7 @@ def workload_query() -> Select[tuple[Teacher, int]]:
     )
 
 
-def workload_card(teacher: Teacher, load: int) -> SupervisorWorkload:
+def workload_card(teacher: Teacher, load: int, planned_load: int) -> SupervisorWorkload:
     """Build workload cards without exposing internal account fields."""
     user = teacher.user
     return SupervisorWorkload(
@@ -245,8 +265,10 @@ def workload_card(teacher: Teacher, load: int) -> SupervisorWorkload:
         department_id=teacher.department_id,
         department_name=teacher.department.name,
         current_load=load,
+        planned_load=planned_load,
         max_students=teacher.max_students,
         available_places=max(0, teacher.max_students - load),
+        planned_over_limit=planned_load > teacher.max_students,
     )
 
 
@@ -272,8 +294,8 @@ def department_workload(
     """Return a bounded workload table in the head's authorized department."""
     department = scoped_department(db, actor, department_id)
     return [
-        workload_card(teacher, load)
-        for teacher, load in db.execute(
+        workload_card(teacher, load, planned_load)
+        for teacher, load, planned_load in db.execute(
             workload_query()
             .where(Teacher.department_id == department.id)
             .order_by(Teacher.id)
@@ -286,14 +308,8 @@ def department_workload(
 def supervisor_dashboard(db: Session, actor: User) -> SupervisorDashboard:
     """Aggregate the supervisor's own persisted records without changing state."""
     teacher = require_supervisor_profile(actor)
-    load = (
-        db.scalar(
-            select(func.count(Assignment.id)).where(
-                Assignment.supervisor_id == teacher.id, Assignment.status == AssignmentStatus.ACTIVE
-            )
-        )
-        or 0
-    )
+    workload = db.execute(workload_query().where(Teacher.id == teacher.id)).one()
+    _, load, planned_load = workload
     topics = db.scalar(select(func.count(Topic.id)).where(Topic.supervisor_id == teacher.id)) or 0
     students = (
         db.scalar(
@@ -315,7 +331,7 @@ def supervisor_dashboard(db: Session, actor: User) -> SupervisorDashboard:
         or 0
     )
     return SupervisorDashboard(
-        **workload_card(teacher, load).model_dump(),
+        **workload_card(teacher, load, planned_load).model_dump(),
         topics_count=topics,
         students_count=students,
         pending_applications=pending,
@@ -328,8 +344,8 @@ def head_dashboard(db: Session, actor: User, department_id: int | None) -> HeadD
     """Aggregate a single authorized department; counts are independent of pagination."""
     department = scoped_department(db, actor, department_id)
     workload = [
-        workload_card(teacher, load)
-        for teacher, load in db.execute(
+        workload_card(teacher, load, planned_load)
+        for teacher, load, planned_load in db.execute(
             workload_query().where(Teacher.department_id == department.id)
         )
     ]
@@ -382,6 +398,7 @@ def head_dashboard(db: Session, actor: User, department_id: int | None) -> HeadD
         pending_applications=pending,
         topics=TopicCounts(**topic_counts),
         current_load=sum(item.current_load for item in workload),
+        planned_load=sum(item.planned_load for item in workload),
         max_students=sum(item.max_students for item in workload),
         available_places=sum(item.available_places for item in workload),
     )

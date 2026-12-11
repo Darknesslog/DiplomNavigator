@@ -58,13 +58,12 @@ erDiagram
         datetime created_at
         datetime read_at
     }
-    study_groups {
-        biginteger id PK
-        biginteger faculty_id FK
+    academic_programs {
+        string code PK
         string name
-        smallinteger enrollment_year
-        datetime created_at
-        datetime updated_at
+        string level
+        string area
+        biginteger department_id FK
     }
     department_change_history {
         biginteger id PK
@@ -73,16 +72,6 @@ erDiagram
         datetime changed_at
         biginteger old_department_id FK
         biginteger new_department_id FK
-    }
-    students {
-        biginteger id PK
-        biginteger user_id FK
-        biginteger group_id FK
-        biginteger department_id FK
-        string record_book_number
-        smallinteger admission_year
-        datetime created_at
-        datetime updated_at
     }
     teachers {
         biginteger id PK
@@ -95,6 +84,29 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    study_groups {
+        biginteger id PK
+        biginteger faculty_id FK
+        string name
+        smallinteger enrollment_year
+        string program_code FK
+        datetime created_at
+        datetime updated_at
+    }
+    teacher_programs {
+        biginteger teacher_id PK
+        string program_code PK
+    }
+    students {
+        biginteger id PK
+        biginteger user_id FK
+        biginteger group_id FK
+        biginteger department_id FK
+        string record_book_number
+        smallinteger admission_year
+        datetime created_at
+        datetime updated_at
+    }
     topics {
         biginteger id PK
         biginteger period_id FK
@@ -104,6 +116,8 @@ erDiagram
         biginteger proposed_by_student_id FK
         string title
         text description
+        string category
+        string program_code FK
         enum status
         enum source
         string company_name
@@ -154,6 +168,19 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    topic_stages {
+        biginteger id PK
+        biginteger topic_id FK
+        string title
+        text description
+        integer position
+        datetime due_at
+        datetime archived_at
+        biginteger archived_by_user_id FK
+        biginteger created_by_user_id FK
+        datetime created_at
+        datetime updated_at
+    }
     application_status_history {
         biginteger id PK
         biginteger application_id FK
@@ -174,6 +201,21 @@ erDiagram
         smallinteger progress_percent
         text comment
     }
+    assignment_stage_progress {
+        biginteger id PK
+        biginteger assignment_id FK
+        biginteger topic_stage_id FK
+        string title
+        text description
+        integer position
+        datetime due_at
+        boolean is_included
+        datetime completed_at
+        biginteger completed_by_user_id FK
+        text completion_comment
+        datetime created_at
+        datetime updated_at
+    }
     attachments {
         biginteger id PK
         biginteger topic_id FK
@@ -186,23 +228,44 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    topic_stage_history {
+        biginteger id PK
+        biginteger topic_stage_id FK
+        string action
+        biginteger changed_by_user_id FK
+        datetime changed_at
+        json before_data
+        json after_data
+    }
+    assignment_stage_submissions {
+        biginteger id PK
+        biginteger stage_progress_id FK
+        biginteger submitted_by_user_id FK
+        datetime submitted_at
+        text comment
+    }
     faculties ||--o{ departments : "faculty_id"
     users ||--o{ notifications : "user_id"
-    faculties ||--o{ study_groups : "faculty_id"
+    departments ||--o{ academic_programs : "department_id"
     users ||--o{ department_change_history : "user_id"
     users ||--o{ department_change_history : "changed_by_user_id"
     departments |o--o{ department_change_history : "old_department_id"
     departments ||--o{ department_change_history : "new_department_id"
+    users ||--o{ teachers : "user_id"
+    departments ||--o{ teachers : "department_id"
+    faculties ||--o{ study_groups : "faculty_id"
+    academic_programs |o--o{ study_groups : "program_code"
+    teachers ||--o{ teacher_programs : "teacher_id"
+    academic_programs ||--o{ teacher_programs : "program_code"
     users ||--o{ students : "user_id"
     study_groups ||--o{ students : "group_id"
     departments |o--o{ students : "department_id"
-    users ||--o{ teachers : "user_id"
-    departments ||--o{ teachers : "department_id"
     academic_periods ||--o{ topics : "period_id"
     teachers ||--o{ topics : "supervisor_id"
     departments |o--o{ topics : "department_id"
     users ||--o{ topics : "created_by_user_id"
     students |o--o{ topics : "proposed_by_student_id"
+    academic_programs |o--o{ topics : "program_code"
     students ||--o{ applications : "student_id"
     topics ||--o{ applications : "topic_id"
     users |o--o{ applications : "decided_by_user_id"
@@ -212,13 +275,23 @@ erDiagram
     topics ||--o{ topic_deletion_requests : "topic_id"
     users ||--o{ topic_deletion_requests : "requested_by_user_id"
     users |o--o{ topic_deletion_requests : "decided_by_user_id"
+    topics ||--o{ topic_stages : "topic_id"
+    users |o--o{ topic_stages : "archived_by_user_id"
+    users ||--o{ topic_stages : "created_by_user_id"
     applications ||--o{ application_status_history : "application_id"
     users |o--o{ application_status_history : "changed_by_user_id"
     assignments ||--o{ assignment_progress_history : "assignment_id"
     users |o--o{ assignment_progress_history : "changed_by_user_id"
+    assignments ||--o{ assignment_stage_progress : "assignment_id"
+    topic_stages ||--o{ assignment_stage_progress : "topic_stage_id"
+    users |o--o{ assignment_stage_progress : "completed_by_user_id"
     topics |o--o{ attachments : "topic_id"
     applications |o--o{ attachments : "application_id"
     users |o--o{ attachments : "uploaded_by_user_id"
+    topic_stages ||--o{ topic_stage_history : "topic_stage_id"
+    users ||--o{ topic_stage_history : "changed_by_user_id"
+    assignment_stage_progress ||--o{ assignment_stage_submissions : "stage_progress_id"
+    users ||--o{ assignment_stage_submissions : "submitted_by_user_id"
 ```
 
 Частичные уникальные индексы обеспечивают одно активное закрепление

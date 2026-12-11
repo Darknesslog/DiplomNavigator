@@ -13,11 +13,14 @@ from backend.app.models import (
 from backend.app.schemas.application import StudentApplicationResponse
 from backend.app.schemas.dashboard import AssignmentDetail
 from backend.app.schemas.management import (
+    AssignmentCancellation,
     LimitUpdateResponse,
     ManualAssignmentCreate,
     NotificationResponse,
     PeriodResponse,
     StudyGroupResponse,
+    SupervisorGroupScopeResponse,
+    SupervisorGroupScopeUpdate,
     SupervisorLimitUpdate,
 )
 from backend.app.schemas.supervisor import (
@@ -28,7 +31,11 @@ from backend.app.schemas.supervisor import (
     ProgressHistoryEntry,
 )
 from backend.app.services import directories
-from backend.app.services.management import manually_assign, update_limit
+from backend.app.services.group_scope import (
+    supervisor_group_scope,
+    update_supervisor_group_scope,
+)
+from backend.app.services.management import cancel_assignment, manually_assign, update_limit
 from backend.app.services.progress import revoke_admission, update_assignment_progress
 from backend.app.services.read_models import (
     assignment_progress_history,
@@ -119,6 +126,19 @@ def create_manual_assignment(
     return AssignmentResponse.model_validate(manually_assign(db, actor, data))
 
 
+@router.post("/assignments/{assignment_id}/cancel", response_model=AssignmentResponse)
+def cancel_work_assignment(
+    assignment_id: int,
+    data: AssignmentCancellation,
+    db: DbSession,
+    actor: Manager,
+) -> AssignmentResponse:
+    """Cancel a manager-scoped active assignment with an audited explanation."""
+    return AssignmentResponse.model_validate(
+        cancel_assignment(db, actor, assignment_id, data.comment)
+    )
+
+
 @router.patch("/notifications/{notification_id}/read", response_model=NotificationResponse)
 def mark_notification_read(
     notification_id: int, db: DbSession, actor: CurrentUser
@@ -139,6 +159,24 @@ def my_notifications(
         NotificationResponse.model_validate(row)
         for row in directories.recipient_notifications(db, actor.id, offset, limit)
     ]
+
+
+@router.get("/supervisor/group-scope", response_model=SupervisorGroupScopeResponse)
+def get_supervisor_group_scope(
+    db: DbSession, actor: Supervisor
+) -> SupervisorGroupScopeResponse:
+    """Read the group scope used for supervisor notifications."""
+    return SupervisorGroupScopeResponse.model_validate(supervisor_group_scope(db, actor))
+
+
+@router.put("/supervisor/group-scope", response_model=SupervisorGroupScopeResponse)
+def put_supervisor_group_scope(
+    data: SupervisorGroupScopeUpdate, db: DbSession, actor: Supervisor
+) -> SupervisorGroupScopeResponse:
+    """Set selected groups; an empty list restores department-wide notifications."""
+    return SupervisorGroupScopeResponse.model_validate(
+        update_supervisor_group_scope(db, actor, data.group_ids)
+    )
 
 
 @router.post(

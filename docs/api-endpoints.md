@@ -55,4 +55,11 @@
 | GET | `/works/me` | student | Read the current student's assignments and progress. |
 | GET | `/study-groups` | Все авторизованные | Read group IDs used when an administrator creates a student. |
 | GET | `/academic-periods` | Все авторизованные | Read period IDs used when a supervisor proposes a topic. |
+| GET | `/topics/{topic_id}/stages` | Все авторизованные | Return the active, data-configured plan visible to the caller. |
+| POST | `/topics/{topic_id}/stages` | admin, nauchruk, zavkaf | Append a stage to the topic plan and active assignments. |
+| PUT | `/topics/{topic_id}/stages/{stage_id}` | admin, nauchruk, zavkaf | Edit a stage; incomplete active assignments receive the changed plan data. |
+| DELETE | `/topics/{topic_id}/stages/{stage_id}` | admin, nauchruk, zavkaf | Archive a stage without deleting its student submissions or history. |
+| GET | `/works/{assignment_id}/stages` | Все авторизованные | Return stage snapshots and calculated readiness within the caller's scope. |
+| POST | `/works/{assignment_id}/stages/{stage_id}/submissions` | student | Record a student submission event without requiring file storage. |
+| POST | `/works/{assignment_id}/stages/{stage_id}/accept` | nauchruk | Accept a submitted stage; only this action contributes to readiness. |
 | GET | `/health` | Публичный | Проверка живости для docker healthcheck и мониторинга. |

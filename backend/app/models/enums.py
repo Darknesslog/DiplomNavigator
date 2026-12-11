@@ -50,6 +50,7 @@ class TopicStatus(StrEnum):
 
     DRAFT = "draft"
     PUBLISHED = "published"
+    CHANGES_REQUESTED = "changes_requested"
     REJECTED = "rejected"
     ARCHIVED = "archived"
 
@@ -76,6 +77,23 @@ class TopicSource(StrEnum):
     TEACHER = "teacher"
     STUDENT = "student"
     COMPANY = "company"
+
+
+class TopicProposalStatus(StrEnum):
+    """Department decision lifecycle for a student-submitted topic."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class TopicProposalInvitationStatus(StrEnum):
+    """A classmate's response to a proposed team invitation."""
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    CANCELLED = "cancelled"
 
 
 class ApplicationStatus(StrEnum):
@@ -114,6 +132,15 @@ class NotificationKind(StrEnum):
     TOPIC_DELETION_APPROVED = "topic_deletion_approved"
     TOPIC_DELETION_REJECTED = "topic_deletion_rejected"
     ASSIGNMENT_PROGRESS_UPDATED = "assignment_progress_updated"
+    SUPERVISOR_LIMIT_CHANGED = "supervisor_limit_changed"
+    SUPERVISOR_LOAD_WARNING = "supervisor_load_warning"
+    STAGE_DEADLINE_CHANGED = "stage_deadline_changed"
+    LOW_STAGE_FEEDBACK = "low_stage_feedback"
+    ASSIGNMENT_CANCELLED = "assignment_cancelled"
+    TOPIC_PROPOSAL_SUBMITTED = "topic_proposal_submitted"
+    TOPIC_PROPOSAL_INVITATION = "topic_proposal_invitation"
+    TOPIC_PROPOSAL_RESPONSE = "topic_proposal_response"
+    TOPIC_PROPOSAL_DECISION = "topic_proposal_decision"
 
 
 def db_enum(enum_cls: type[StrEnum], name: str, length: int = 32) -> Enum:

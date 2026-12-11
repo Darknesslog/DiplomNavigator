@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app import config
@@ -11,6 +11,8 @@ from backend.app.models import (
     Application,
     ApplicationStatus,
     ApplicationStatusHistory,
+    Assignment,
+    AssignmentStatus,
     Student,
     Topic,
     TopicStatus,
@@ -19,7 +21,10 @@ from backend.app.models import (
 )
 from backend.app.models.enums import NotificationKind
 from backend.app.schemas.supervisor import ApplicationDecision
-from backend.app.services.application import expire_locked_application
+from backend.app.services.application import (
+    expire_locked_application,
+    reject_full_topic_applications,
+)
 from backend.app.services.assignment_records import new_assignment
 from backend.app.services.notifications import record_notification
 from backend.app.services.profiles import require_supervisor_profile
@@ -73,7 +78,12 @@ def decide_application(
     if reference is None:
         raise HTTPException(status_code=404, detail="Application not found")
     rows = lock_workflow_rows(
-        db, actor, reference.student_id, reference.topic_id, application_id=application_id
+        db,
+        actor,
+        reference.student_id,
+        reference.topic_id,
+        application_id=application_id,
+        include_topic_applications=approve,
     )
     if actor.role not in (UserRole.NAUCHRUK, UserRole.ZAVKAF, UserRole.ADMIN):
         raise HTTPException(status_code=403, detail="Decision role is required")
@@ -91,23 +101,45 @@ def decide_application(
         raise HTTPException(status_code=409, detail="Application has expired")
     if application.status != ApplicationStatus.PENDING:
         raise HTTPException(status_code=409, detail="Application has already been decided")
+    if decision.increase_supervisor_limit and not approve:
+        raise HTTPException(
+            status_code=422, detail="Supervisor limit can be increased only when approving"
+        )
     if approve:
         if topic.status != TopicStatus.PUBLISHED:
             raise HTTPException(status_code=409, detail="Only published topics can be assigned")
-        locked_teacher = check_locked_assignment_capacity(db, rows)
+        locked_teacher = check_locked_assignment_capacity(
+            db, rows, actor, increase_limit=decision.increase_supervisor_limit
+        )
         assignment = new_assignment(
             application.student_id,
-            application.topic_id,
+            topic,
             locked_teacher.id,
             actor.id,
             now,
             decision.comment,
         )
         db.add(assignment)
+        db.flush()
         application.status = ApplicationStatus.APPROVED
         withdraw_other_applications(
-            rows.applications, actor.id, now, keep_application_id=application.id
+            rows.applications,
+            actor.id,
+            now,
+            keep_application_id=application.id,
+            student_id=application.student_id,
         )
+        topic_load = (
+            db.scalar(
+                select(func.count(Assignment.id)).where(
+                    Assignment.topic_id == topic.id,
+                    Assignment.status == AssignmentStatus.ACTIVE,
+                )
+            )
+            or 0
+        )
+        if topic_load >= topic.max_students:
+            reject_full_topic_applications(db, rows.applications, topic, actor.id, now)
     else:
         application.status = ApplicationStatus.REJECTED
         application.cooldown_until = now + timedelta(

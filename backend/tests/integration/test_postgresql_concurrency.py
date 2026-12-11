@@ -58,9 +58,15 @@ def second_application(sessions, *, same_student=False):
         db.commit()
 
 
-def test_parallel_applications_reserve_topic_once(client, bearer, sessions):
+def test_parallel_candidates_compete_for_last_topic_place(client, bearer, sessions):
     with sessions() as db:
         db.get(Topic, 2).status = TopicStatus.PUBLISHED
+        db.get(Topic, 2).supervisor_id = 2
+        db.get(Topic, 2).max_students = 2
+        db.add(Assignment(
+            student_id=3, topic_id=2, supervisor_id=2,
+            status=AssignmentStatus.ACTIVE, assigned_at=datetime.now(UTC),
+        ))
         db.get(Student, 4).department_id = 1
         db.commit()
     responses = race(
@@ -70,7 +76,7 @@ def test_parallel_applications_reserve_topic_once(client, bearer, sessions):
             ("POST", "/topics/2/bookings", bearer(9), {}),
         ],
     )
-    assert sorted(row.status_code for row in responses) == [201, 409]
+    assert sorted(row.status_code for row in responses) == [201, 201]
     with sessions() as db:
         assert (
             db.scalar(
@@ -78,8 +84,19 @@ def test_parallel_applications_reserve_topic_once(client, bearer, sessions):
                     Application.topic_id == 2, Application.status == ApplicationStatus.PENDING
                 )
             )
-            == 1
+            == 2
         )
+    decisions = race(client, [
+        ("PATCH", f"/reservations/{row.json()['id']}/approve", bearer(4), {})
+        for row in responses
+    ])
+    assert sorted(row.status_code for row in decisions) == [200, 409]
+    with sessions() as db:
+        assert db.scalar(select(func.count(Assignment.id)).where(Assignment.topic_id == 2)) == 2
+        rejected = db.scalars(select(Application).where(
+            Application.topic_id == 2, Application.status == ApplicationStatus.REJECTED
+        )).one()
+        assert "Команда на тему уже собрана" in rejected.decision_comment
 
 
 def test_parallel_duplicate_approval_has_single_effect(client, bearer, sessions):
@@ -216,7 +233,7 @@ def test_manual_assignment_and_approval_share_capacity_lock(client, bearer, sess
 def test_conflict_helper_rolls_back_pending_side_effects(sessions):
     with sessions() as db:
         db.add(Notification(user_id=3, kind="audit", title="Must roll back", is_read=False))
-        db.add(Application(student_id=4, topic_id=1, status=ApplicationStatus.PENDING))
+        db.add(Application(student_id=1, topic_id=1, status=ApplicationStatus.PENDING))
         with pytest.raises(HTTPException) as error:
             commit_workflow(db)
         assert error.value.status_code == 409
@@ -237,8 +254,9 @@ def test_migrated_database_has_expected_partial_indexes(sessions):
             ).all()
         )
         assert "WHERE" in definitions["uq_assignments_student_id_active"]
-        assert "cancelled" in definitions["uq_assignments_topic_not_cancelled"]
-        assert "approved" in definitions["uq_applications_topic_id_active"]
+        assert "uq_assignments_topic_not_cancelled" not in definitions
+        assert "uq_applications_topic_id_active" not in definitions
+        assert "uq_applications_student_id_topic_id_active" in definitions
 
 
 def test_approval_rechecks_limit_changed_while_waiting_for_lock(

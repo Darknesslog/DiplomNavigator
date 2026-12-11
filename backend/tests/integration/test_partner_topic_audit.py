@@ -9,8 +9,8 @@ from backend.app.models import Topic, TopicSource, TopicStatus
     "actor,source,expected,status",
     [
         (2, TopicSource.COMPANY, 201, TopicStatus.PUBLISHED),
-        (1, TopicSource.COMPANY, 201, TopicStatus.DRAFT),
-        (2, TopicSource.TEACHER, 201, TopicStatus.DRAFT),
+        (1, TopicSource.COMPANY, 201, TopicStatus.PUBLISHED),
+        (2, TopicSource.TEACHER, 201, TopicStatus.PUBLISHED),
         (4, TopicSource.COMPANY, 403, None),
         (3, TopicSource.COMPANY, 403, None),
         (7, TopicSource.COMPANY, 403, None),
@@ -42,13 +42,14 @@ def test_partner_publication_role_boundary(
     assert any(row["id"] == body["id"] for row in own_catalog) == (status == TopicStatus.PUBLISHED)
     assert all(row["id"] != body["id"] for row in foreign_catalog)
     if status == TopicStatus.PUBLISHED:
-        assert body["source_label"] == "Тема от партнера"
+        label = "Тема от партнера" if source == TopicSource.COMPANY else "Тема от научного руководителя"
+        assert body["source_label"] == label
         assert body["is_reserved"] is False
         applied = client.post(f"/topics/{body['id']}/applications", headers=bearer(3), json={})
         assert applied.status_code == 201, applied.text
 
 
-def test_student_source_label_preserves_draft_workflow(client, bearer):
+def test_head_publishes_student_origin_topic(client, bearer):
     response = client.post(
         "/topics",
         headers=bearer(2),
@@ -62,7 +63,7 @@ def test_student_source_label_preserves_draft_workflow(client, bearer):
         },
     )
     assert response.status_code == 201, response.text
-    assert response.json()["status"] == TopicStatus.DRAFT
+    assert response.json()["status"] == TopicStatus.PUBLISHED
     assert response.json()["source_label"] == "Тема от студента"
 
 

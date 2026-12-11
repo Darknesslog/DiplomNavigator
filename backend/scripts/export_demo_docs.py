@@ -8,7 +8,7 @@ from alembic.script import ScriptDirectory
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
-from backend.app.api import accounts, auth, read_models, supervisor, topics, workflows
+from backend.app.api import accounts, auth, read_models, stages, supervisor, topics, workflows
 from backend.app.main import app
 from backend.app.models import Base
 
@@ -91,7 +91,7 @@ def build_history() -> str:
 def source_routes() -> dict[tuple[str, str], APIRoute]:
     """Index concrete source routes despite deferred FastAPI include_router handling."""
     routes = {}
-    for module in (accounts, auth, read_models, supervisor, topics, workflows):
+    for module in (accounts, auth, read_models, stages, supervisor, topics, workflows):
         for route in module.router.routes:
             if isinstance(route, APIRoute):
                 for method in route.methods:

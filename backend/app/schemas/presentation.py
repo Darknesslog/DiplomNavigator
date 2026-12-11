@@ -29,6 +29,7 @@ STAGE_LABELS = {
 }
 TOPIC_LABELS = {
     TopicStatus.DRAFT: "Предложена",
+    TopicStatus.CHANGES_REQUESTED: "Требует доработки",
     TopicStatus.PUBLISHED: "Открыта для заявок",
     TopicStatus.REJECTED: "Отклонена",
     TopicStatus.ARCHIVED: "В архиве",

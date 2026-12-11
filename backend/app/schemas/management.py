@@ -30,6 +30,28 @@ class ManualAssignmentCreate(BaseModel):
     student_id: int = Field(gt=0)
     topic_id: int = Field(gt=0)
     comment: str = Field(min_length=1, max_length=2000)
+    increase_supervisor_limit: bool = False
+
+
+class AssignmentCancellation(BaseModel):
+    """Audited explanation for a manager-initiated assignment cancellation."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    comment: str = Field(min_length=1, max_length=2000)
+
+
+class SupervisorGroupScopeUpdate(BaseModel):
+    """Selected student groups; an empty selection means all department groups."""
+
+    model_config = ConfigDict(extra="forbid")
+    group_ids: list[int] = Field(default_factory=list)
+
+
+class SupervisorGroupScopeResponse(BaseModel):
+    """Current notification scope for a supervisor."""
+
+    group_ids: list[int]
+    all_department_groups: bool
 
 
 class TopicDeletionRequestCreate(BaseModel):

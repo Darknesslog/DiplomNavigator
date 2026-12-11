@@ -28,6 +28,7 @@ LOGIN_COOLDOWN_MINUTES: int = int(os.getenv("LOGIN_COOLDOWN_MINUTES", "15"))
 APPLICATION_DECISION_TIMEOUT_MINUTES: int = int(
     os.getenv("APPLICATION_DECISION_TIMEOUT_MINUTES", "2")
 )
+ATTENTION_INACTIVITY_RATIO: float = float(os.getenv("ATTENTION_INACTIVITY_RATIO", "0.8"))
 JWT_ISSUER: str = "diplomnavigator"
 JWT_AUDIENCE: str = "diplomnavigator-api"
 
@@ -37,3 +38,5 @@ if (
     or APPLICATION_DECISION_TIMEOUT_MINUTES <= 0
 ):
     raise ValueError("Token lifetime, login cooldown, and application timeout must be positive")
+if not 0 < ATTENTION_INACTIVITY_RATIO < 1:
+    raise ValueError("Attention inactivity ratio must be greater than 0 and less than 1")

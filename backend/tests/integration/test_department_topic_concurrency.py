@@ -233,7 +233,7 @@ def test_transfer_serializes_with_link_creation(
             topic = db.scalar(select(Topic).where(Topic.title == "Concurrent proposal"))
             assert topic.department_id == db.get(Teacher, topic.supervisor_id).department_id
             assert topic.status == (
-                TopicStatus.PUBLISHED if kind == "company_proposal" else TopicStatus.DRAFT
+                TopicStatus.PUBLISHED if profile == "student" or kind == "company_proposal" else TopicStatus.DRAFT
             )
             if topic.proposed_by_student_id:
                 assert (
