@@ -152,7 +152,7 @@ def seed_supervisors(
 ) -> dict[str, Teacher]:
     """Create supervisor accounts and return them indexed by email."""
     result: dict[str, Teacher] = {}
-    for data in load_json("supervisors.json"):
+    for data in load_json("mockdata.json")["supervisors"]:
         user = get_or_create_user(db, data, UserRole.NAUCHRUK, stats)
         teacher, _ = get_or_create(
             db,
@@ -177,7 +177,7 @@ def seed_heads(
 ) -> dict[str, Teacher]:
     """Create department-head accounts with teacher profiles."""
     result: dict[str, Teacher] = {}
-    for data in load_json("heads.json"):
+    for data in load_json("mockdata.json")["heads"]:
         user = get_or_create_user(db, data, UserRole.ZAVKAF, stats)
         teacher, _ = get_or_create(
             db,
@@ -202,7 +202,7 @@ def seed_students(
 ) -> dict[str, Student]:
     """Create student accounts and return them indexed by email."""
     result: dict[str, Student] = {}
-    for data in load_json("students.json"):
+    for data in load_json("mockdata.json")["students"]:
         user = get_or_create_user(db, data, UserRole.STUDENT, stats)
         student, _ = get_or_create(
             db,
