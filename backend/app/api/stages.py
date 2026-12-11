@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Response, status
 
 from backend.app.dependencies import CurrentUser, DbSession, require_roles
 from backend.app.models import User, UserRole
+from backend.app.schemas.feedback import MyStageFeedback, StageFeedbackWrite
 from backend.app.schemas.stages import (
     AssignmentStageResponse,
     AssignmentStagesResponse,
@@ -17,6 +18,7 @@ from backend.app.schemas.stages import (
     TopicStageResponse,
     TopicStageUpdate,
 )
+from backend.app.services.feedback import my_feedback_by_stage, save_stage_feedback
 from backend.app.services.stages import (
     accept_assignment_stage,
     add_topic_stage,
@@ -90,13 +92,19 @@ def read_assignment_stages(
 ) -> AssignmentStagesResponse:
     """Return stage snapshots and calculated readiness within the caller's scope."""
     assignment = assignment_stages(db, actor, assignment_id)
+    own_feedback = my_feedback_by_stage(db, actor, assignment.id)
     return AssignmentStagesResponse(
         assignment_id=assignment.id,
         stage_count=assignment.stage_count,
         completed_stage_count=assignment.completed_stage_count,
         readiness_percent=assignment.readiness_percent,
         stages=[
-            AssignmentStageResponse.model_validate(progress)
+            AssignmentStageResponse(
+                **{
+                    **AssignmentStageResponse.model_validate(progress).model_dump(),
+                    "my_feedback": own_feedback.get(progress.id),
+                }
+            )
             for progress in assignment.stage_progress
         ],
     )
@@ -162,3 +170,18 @@ def accept_stage_work(
     """Accept a submitted stage; only this action contributes to readiness."""
     progress = accept_assignment_stage(db, actor, assignment_id, stage_id, data.comment)
     return AssignmentStageResponse.model_validate(progress)
+
+
+@router.put(
+    "/works/{assignment_id}/stages/{stage_id}/feedback/me",
+    response_model=MyStageFeedback,
+)
+def save_my_stage_feedback(
+    assignment_id: int,
+    stage_id: int,
+    data: StageFeedbackWrite,
+    db: DbSession,
+    actor: Annotated[User, Depends(require_roles(UserRole.STUDENT, UserRole.NAUCHRUK))],
+) -> MyStageFeedback:
+    """Create or edit only the caller's own feedback after stage acceptance."""
+    return save_stage_feedback(db, actor, assignment_id, stage_id, data.rating, data.comment)

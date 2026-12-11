@@ -8,6 +8,7 @@ from backend.app.models import (
     AssignmentStageProgress,
     Notification,
     Student,
+    StudentActivityEvent,
     Topic,
     TopicStage,
     TopicStageHistory,
@@ -82,6 +83,20 @@ def test_assignment_submission_is_not_readiness_until_supervisor_accepts(client,
     )
     assert submitted.status_code == 201, submitted.text
     assert submitted.json()["comment"] == "Initial draft is ready for review."
+    with sessions() as db:
+        progress_id = db.scalar(
+            select(AssignmentStageProgress.id).where(
+                AssignmentStageProgress.assignment_id == 1,
+                AssignmentStageProgress.topic_stage_id == stage_id,
+            )
+        )
+        activity = db.scalar(
+            select(StudentActivityEvent).where(
+                StudentActivityEvent.stage_progress_id == progress_id,
+                StudentActivityEvent.activity_type == "stage_submission",
+            )
+        )
+        assert activity is not None
 
     before_acceptance = client.get("/works/1/stages", headers=bearer(3))
     assert before_acceptance.status_code == 200

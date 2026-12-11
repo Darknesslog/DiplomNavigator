@@ -10,6 +10,7 @@ from backend.app.api.auth import router as auth_router
 from backend.app.api.read_models import router as read_models_router
 from backend.app.api.stages import router as stages_router
 from backend.app.api.supervisor import router as supervisor_router
+from backend.app.api.topic_proposals import router as topic_proposals_router
 from backend.app.api.topics import router as topics_router
 from backend.app.api.workflows import router as workflows_router
 from backend.app.config import ENVIRONMENT
@@ -36,6 +37,7 @@ app.include_router(auth_router)
 app.include_router(auth_router, prefix="/auth")
 app.include_router(accounts_router)
 app.include_router(topics_router)
+app.include_router(topic_proposals_router)
 app.include_router(supervisor_router)
 app.include_router(read_models_router)
 app.include_router(workflows_router)

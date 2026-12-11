@@ -5,12 +5,13 @@ from math import ceil
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from backend.app import config
 from backend.app.models import User
 from backend.app.schemas.accounts import TokenResponse
 from backend.app.security import DUMMY_HASH, create_access_token, signing_key, verify_password
+from backend.app.services.activity import record_student_activity
 
 
 def cooldown_error(seconds: int) -> HTTPException:
@@ -33,7 +34,10 @@ def authenticate(db: Session, username: str, password: str) -> TokenResponse:
         )
     # A row lock serializes failed attempts across workers; errors must commit the counter.
     user = db.scalar(
-        select(User).where(func.lower(User.email) == username.strip().lower()).with_for_update()
+        select(User)
+        .where(func.lower(User.email) == username.strip().lower())
+        .options(selectinload(User.student))
+        .with_for_update()
     )
     now = datetime.now(UTC)
     if user is not None and user.is_active and user.locked_until is not None:
@@ -65,5 +69,7 @@ def authenticate(db: Session, username: str, password: str) -> TokenResponse:
     user.failed_login_attempts = 0
     user.locked_until = None
     user.last_login_at = now
+    if user.student is not None:
+        record_student_activity(db, user.student.id, "login", now)
     db.commit()
     return TokenResponse(access_token=token, expires_in=config.ACCESS_TOKEN_EXPIRE_MINUTES * 60)

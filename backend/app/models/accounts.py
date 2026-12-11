@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from backend.app.models.misc import Notification
     from backend.app.models.refs import Department, StudyGroup, TeacherStudyGroup
     from backend.app.models.topic import Topic
+    from backend.app.models.topic_proposal import TopicProposal
     from backend.app.models.workflow import Application, Assignment
 
 
@@ -122,6 +123,7 @@ class Student(IdMixin, TimestampMixin, Base):
     )
     assignments: Mapped[list[Assignment]] = relationship(back_populates="student")
     proposed_topics: Mapped[list[Topic]] = relationship(back_populates="proposed_by_student")
+    topic_proposals: Mapped[list[TopicProposal]] = relationship(back_populates="student")
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Student id={self.id}>"

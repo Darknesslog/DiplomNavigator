@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from backend.app.schemas.feedback import MyStageFeedback
+
 
 class TopicStageCreate(BaseModel):
     """A configurable stage supplied as part of a topic or added later."""
@@ -90,6 +92,7 @@ class AssignmentStageResponse(BaseModel):
     completed_at: datetime | None
     completed_by_user_id: int | None
     completion_comment: str | None
+    my_feedback: MyStageFeedback | None = None
     submissions: list[StageSubmissionResponse] = Field(default_factory=list)
 
 
