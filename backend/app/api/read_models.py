@@ -7,13 +7,21 @@ from fastapi import APIRouter, Depends, Query, status
 from backend.app.dependencies import DbSession, require_roles
 from backend.app.models import ApplicationStatus, User, UserRole
 from backend.app.schemas.application import ApplicationCreate, StudentApplicationResponse
+from backend.app.schemas.attention import AttentionSignalResolution, AttentionSignalResponse
 from backend.app.schemas.dashboard import (
     DepartmentSupervisorWorkload,
     HeadDashboard,
     SupervisorDashboard,
 )
+from backend.app.schemas.feedback import DepartmentFeedbackItem
 from backend.app.schemas.supervisor import ApplicationDecision
 from backend.app.services.application import create_application
+from backend.app.services.attention import (
+    list_attention_signals,
+    reconcile_attention_signals,
+    resolve_attention_signal,
+)
+from backend.app.services.feedback import department_feedback
 from backend.app.services.read_models import (
     department_workload,
     head_dashboard,
@@ -120,6 +128,55 @@ def read_head_dashboard(
     """Read departmental counters; admins must specify department_id."""
     scoped_department(db, actor, department_id)
     return head_dashboard(db, actor, department_id)
+
+
+@router.get("/department/attention", response_model=list[AttentionSignalResponse])
+def read_attention_signals(
+    db: DbSession,
+    actor: Head,
+    department_id: DepartmentFilter = None,
+    include_resolved: bool = False,
+) -> list[AttentionSignalResponse]:
+    """Read persisted attention incidents, optionally including their history."""
+    return list_attention_signals(db, actor, department_id, include_resolved)
+
+
+@router.post("/department/attention/reconcile", response_model=list[AttentionSignalResponse])
+def refresh_attention_signals(
+    db: DbSession,
+    actor: Head,
+    department_id: DepartmentFilter = None,
+) -> list[AttentionSignalResponse]:
+    """Recalculate current signals from persisted student activity and stage deadlines."""
+    return reconcile_attention_signals(db, actor, department_id)
+
+
+@router.post(
+    "/department/attention/{signal_id}/resolve",
+    response_model=AttentionSignalResponse,
+)
+def resolve_attention(
+    signal_id: int,
+    decision: AttentionSignalResolution,
+    db: DbSession,
+    actor: Head,
+    department_id: DepartmentFilter = None,
+) -> AttentionSignalResponse:
+    """Resolve an open incident with a required comment and keep its history."""
+    return resolve_attention_signal(db, actor, signal_id, department_id, decision.comment)
+
+
+@router.get("/department/feedback", response_model=list[DepartmentFeedbackItem])
+def read_department_feedback(
+    db: DbSession,
+    actor: Head,
+    author_role: Annotated[str, Query(pattern="^(student|nauchruk)$")],
+    department_id: DepartmentFilter = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+) -> list[DepartmentFeedbackItem]:
+    """Read participant feedback and its revisions within the caller's department."""
+    return department_feedback(db, actor, department_id, author_role, offset, limit)
 
 
 @router.get("/workload/supervisors", response_model=list[DepartmentSupervisorWorkload])

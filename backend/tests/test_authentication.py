@@ -8,7 +8,7 @@ from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlalchemy import func, select
 
 from backend.app import config
-from backend.app.models import Student, User
+from backend.app.models import Student, StudentActivityEvent, User
 from backend.app.security import ALGORITHM, create_access_token
 from backend.tests.constants import PASSWORD, TEST_SECRET
 
@@ -87,6 +87,14 @@ def test_cooldown_expiry_allows_login_and_clears_failure_state(client, sessions)
         assert user.failed_login_attempts == 0
         assert user.locked_until is None
         assert user.last_login_at is not None
+        activity = db.scalar(
+            select(StudentActivityEvent).where(
+                StudentActivityEvent.student_id == 1,
+                StudentActivityEvent.activity_type == "login",
+            )
+        )
+        assert activity is not None
+        assert activity.occurred_at == user.last_login_at
 
 
 def test_first_failure_after_cooldown_starts_new_count(client, sessions):

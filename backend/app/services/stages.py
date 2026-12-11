@@ -21,6 +21,7 @@ from backend.app.models import (
 from backend.app.models.enums import NotificationKind
 from backend.app.schemas.stages import TopicStageCreate, TopicStageUpdate
 from backend.app.services.accounts import check_department_scope
+from backend.app.services.activity import record_student_activity
 from backend.app.services.locking import lock_participants, lock_topic
 from backend.app.services.notifications import record_notification
 from backend.app.services.profiles import require_supervisor_profile
@@ -348,12 +349,21 @@ def submit_assignment_stage(
         raise HTTPException(status_code=404, detail="Active assignment stage not found")
     if progress.completed_at is not None:
         raise HTTPException(status_code=409, detail="Completed stages cannot be resubmitted")
+    submitted_at = workflow_now(db)
     progress.submissions.append(
         AssignmentStageSubmission(
             submitted_by_user_id=actor.id,
-            submitted_at=workflow_now(db),
+            submitted_at=submitted_at,
             comment=comment,
         )
+    )
+    record_student_activity(
+        db,
+        assignment.student_id,
+        "stage_submission",
+        submitted_at,
+        assignment_id=assignment.id,
+        stage_progress_id=progress.id,
     )
     commit_workflow(db)
     db.refresh(progress)

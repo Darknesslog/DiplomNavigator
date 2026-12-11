@@ -13,6 +13,7 @@ from backend.app.api.stand import enabled as stand_enabled
 from backend.app.api.stand import log_request as stand_log_request
 from backend.app.api.stand import router as stand_router
 from backend.app.api.supervisor import router as supervisor_router
+from backend.app.api.topic_proposals import router as topic_proposals_router
 from backend.app.api.topics import router as topics_router
 from backend.app.api.work_comments import router as comments_router
 from backend.app.api.work_files import router as files_router
@@ -42,6 +43,7 @@ app.include_router(auth_router)
 app.include_router(auth_router, prefix="/auth")
 app.include_router(accounts_router)
 app.include_router(topics_router)
+app.include_router(topic_proposals_router)
 app.include_router(supervisor_router)
 app.include_router(read_models_router)
 app.include_router(workflows_router)
