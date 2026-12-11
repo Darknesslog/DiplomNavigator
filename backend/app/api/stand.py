@@ -26,7 +26,9 @@ from backend.app.models import (
     AssignmentStageProgress,
     AssignmentStatus,
     PeriodStatus,
+    Student,
     Topic,
+    TopicStage,
     TopicStageHistory,
     TopicStatus,
     User,
@@ -39,6 +41,7 @@ from backend.app.schemas.management import ManualAssignmentCreate
 from backend.app.schemas.stages import TopicStageCreate
 from backend.app.schemas.supervisor import ApplicationDecision, AssignmentProgressUpdate
 from backend.app.schemas.topic import TopicCreate, TopicStatusUpdate
+from backend.app.security import hash_password
 from backend.app.services.account_management import create_student
 from backend.app.services.application import create_application, expire_locked_application
 from backend.app.services.lifecycle_guards import check_topic_closure
@@ -772,6 +775,84 @@ def execute_command(command: Command, db: DbSession) -> str:
         ApplicationStatus.APPROVED if command.action == "approve" else ApplicationStatus.REJECTED
     )
     return application_state(db, command.model_copy(update={"state": target}))
+
+
+class StageScenarioInput(BaseModel):
+    template_id: int = Field(gt=0)
+
+
+class StageScenario(BaseModel):
+    student_email: str
+    assignment_id: int
+    title: str
+
+
+@router.post(
+    "/scenarios/stage-review", dependencies=[Depends(operator)], response_model=StageScenario
+)
+def prepare_stage_review(data: StageScenarioInput, db: DbSession) -> StageScenario:
+    """Create a fresh participant, topic and stage as one rehearsal fixture."""
+    with command_lock:
+        template = db.get(Assignment, data.template_id)
+        if template is None or not fixture_user(template.supervisor.user):
+            raise HTTPException(404, "Тестовое закрепление-шаблон не найдено")
+        reference = allow_student(template.student.user)
+        source_topic = allow_topic(template.topic)
+        head = head_for(db, source_topic.department_id)
+        password = os.getenv("STAND_ACCOUNT_PASSWORD") or os.getenv("SEED_PASSWORD", "")
+        if len(password) < 10:
+            raise HTTPException(409, "Не настроен пароль тестовых аккаунтов")
+
+        suffix = token_hex(4)
+        now = workflow_now(db)
+        student = Student(
+            user=User(
+                email=f"stand.{suffix}@example.com",
+                first_name="Участник",
+                last_name=f"Репетиция {suffix}",
+                role=UserRole.STUDENT,
+                password_hash=hash_password(password),
+            ),
+            department_id=reference.student.department_id,
+            group_id=reference.student.group_id,
+        )
+        topic = Topic(
+            title=f"{TOPIC_PREFIX}Приёмка этапа {suffix}",
+            description="Изолированный сценарий проверки материала",
+            supervisor_id=source_topic.supervisor_id,
+            department_id=source_topic.department_id,
+            period_id=source_topic.period_id,
+            program_code=source_topic.program_code,
+            created_by_user_id=head.id,
+            status=TopicStatus.PUBLISHED,
+            published_at=now,
+            max_students=1,
+            stages=[
+                TopicStage(
+                    title="Проверка материалов",
+                    position=0,
+                    due_at=now + timedelta(days=3),
+                    created_by_user_id=head.id,
+                )
+            ],
+        )
+        db.add_all([student, topic])
+        db.flush()
+        work = manually_assign(
+            db,
+            head,
+            ManualAssignmentCreate(
+                student_id=student.id,
+                topic_id=topic.id,
+                comment="Сценарий приёмки этапа",
+            ),
+        )
+        add_log(
+            "organizer", f"Создан сценарий приёмки этапа · работа #{work.id} · {student.user.email}"
+        )
+        return StageScenario(
+            student_email=student.user.email, assignment_id=work.id, title=topic.title
+        )
 
 
 @router.post("/command", dependencies=[Depends(operator)], response_model=Result)

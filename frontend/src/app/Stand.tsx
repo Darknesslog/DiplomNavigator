@@ -169,6 +169,7 @@ function ConnectedStandPanel({ base, selector, localSession, onClose }: {
     new URLSearchParams(window.location.search).get('layout') === 'classic' ? 'classic' : 'toolbar',
   );
   const [editorTarget, setEditorTarget] = useState('');
+  const [scenario, setScenario] = useState<{ student_email: string; assignment_id: number; title: string } | null>(null);
   const [logFilter, setLogFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [pausedLog, setPausedLog] = useState<LogEntry[] | null>(null);
@@ -284,6 +285,21 @@ function ConnectedStandPanel({ base, selector, localSession, onClose }: {
     }
   }
 
+  async function startScenario(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const templateId = Number(new FormData(event.currentTarget).get('template'));
+    setBusy(true);
+    setError('');
+    try {
+      setScenario(await request(key, 'scenarios/stage-review', { template_id: templateId }));
+      setOverview(await request(key, 'overview'));
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function record(selection: Selection) {
     const item = selection.stage ?? selection.row;
     return <li key={item.id} className={selection.stage ? 'stand-record stand-stage' : 'stand-record'}
@@ -382,6 +398,18 @@ function ConnectedStandPanel({ base, selector, localSession, onClose }: {
           {overview.sessions.length === 0 && <p>Активных сессий пока нет.</p>}
         </> : <>
           <h2>{tabs[tab]}</h2>
+          {tab === 'works' && overview.works.length > 0 && <form className="stand-editor" onSubmit={startScenario}>
+            <h3>Запустить сценарий для участника</h3>
+            <label>Шаблон кафедры и руководителя <select name="template" required>
+              {overview.works.map(work => <option key={work.id} value={work.id}>#{work.id} · {work.label}</option>)}
+            </select></label>
+            <button disabled={busy}>Подготовить приёмку этапа</button>
+            {scenario && <div role="status">
+              <p>Участник <code>{scenario.student_email}</code>. Используйте общий тестовый пароль.</p>
+              <p>Работа #{scenario.assignment_id} · {scenario.title}</p>
+              <p>Студент отправляет материал в «Этапы ВКР». Затем в этой панели откройте этап по ПКМ, подтвердите получение и примите этап.</p>
+            </div>}
+          </form>}
           <p>ПКМ или нажатие по записи открывает действия.</p>
           <ul className="stand-records">{overview[tab].map(row => record({ resource: tab, row }))}</ul>
           {overview[tab].length === 0 && <p>Записей пока нет.</p>}
