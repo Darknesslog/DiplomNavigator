@@ -96,7 +96,7 @@ export function StandMonitor({ profile }: { profile: UserProfile | null }) {
     return () => window.removeEventListener('keydown', shortcut);
   }, []);
   useEffect(() => {
-    if (!profile || !/^(seed|stand)\..+@example\.com$/.test(profile.email) || pathname === '/stand') return;
+    if (!profile || !profile.email.endsWith('@example.com') || pathname === '/stand') return;
     let last = '';
     let timer: ReturnType<typeof setTimeout>;
     const report = () => {

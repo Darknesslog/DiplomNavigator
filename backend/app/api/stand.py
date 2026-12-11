@@ -73,11 +73,21 @@ from backend.app.services.workflow import (
 
 router = APIRouter(prefix="/stand", tags=["Rehearsal stand"])
 operator_key = os.getenv("STAND_OPERATOR_KEY", "")
-enabled = (
-    ENVIRONMENT == "rehearsal"
-    and len(operator_key) >= 14
-    and make_url(DATABASE_URL).database in {"dn_candidate", "dn_rehearsal_a", "dn_rehearsal_b"}
-)
+
+
+def rehearsal_enabled(environment: str, key: str, database_url: str) -> bool:
+    """Enable operator controls only for a keyed rehearsal DB on a local Docker host."""
+    address = make_url(database_url)
+    return (
+        environment == "rehearsal"
+        and len(key) >= 14
+        and address.get_backend_name() == "postgresql"
+        and address.host in {"127.0.0.1", "localhost", "db"}
+        and address.database in {"dn_candidate", "dn_rehearsal_a", "dn_rehearsal_b"}
+    )
+
+
+enabled = rehearsal_enabled(ENVIRONMENT, operator_key, DATABASE_URL)
 TOPIC_PREFIX = "[Стенд] "
 DEMO_FILE = "demo-note.txt"
 
@@ -88,7 +98,7 @@ def operator(key: Annotated[str, Header(alias="X-Stand-Key")] = "") -> None:
 
 
 def fixture_user(user: User) -> bool:
-    return user.email.endswith("@example.com") and user.email.startswith(("seed.", "stand."))
+    return user.email.endswith("@example.com")
 
 
 class Presence(BaseModel):
@@ -320,23 +330,20 @@ def overview(db: DbSession) -> Overview:
 DIAGNOSTICS = {
     "accounts": (
         "SELECT id, email, role, is_active FROM users "
-        "WHERE email LIKE 'seed.%@example.com' OR email LIKE 'stand.%@example.com' "
-        "ORDER BY id LIMIT 100"
+        "WHERE email LIKE '%@example.com' ORDER BY id LIMIT 100"
     ),
     "topics": (
         "SELECT topics.id, topics.title, topics.status FROM topics "
         "JOIN teachers ON teachers.id = topics.supervisor_id "
         "JOIN users ON users.id = teachers.user_id "
-        "WHERE users.email LIKE 'seed.%@example.com' OR users.email LIKE 'stand.%@example.com' "
-        "ORDER BY topics.id DESC LIMIT 100"
+        "WHERE users.email LIKE '%@example.com' ORDER BY topics.id DESC LIMIT 100"
     ),
     "assignments": (
         "SELECT assignments.id, assignments.status, assignments.current_stage, "
         "assignments.progress_percent FROM assignments "
         "JOIN students ON students.id = assignments.student_id "
         "JOIN users ON users.id = students.user_id "
-        "WHERE users.email LIKE 'seed.%@example.com' OR users.email LIKE 'stand.%@example.com' "
-        "ORDER BY assignments.id DESC LIMIT 100"
+        "WHERE users.email LIKE '%@example.com' ORDER BY assignments.id DESC LIMIT 100"
     ),
 }
 

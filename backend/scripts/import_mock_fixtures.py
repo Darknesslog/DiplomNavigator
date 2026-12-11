@@ -7,7 +7,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from sqlalchemy import select, text
+from sqlalchemy.engine import URL
 
+from backend.app.config import ENVIRONMENT
 from backend.app.db import SessionLocal, engine
 from backend.app.models import (
     AcademicPeriod,
@@ -27,6 +29,20 @@ from backend.app.security import hash_password
 from backend.scripts.seed import load_json
 
 
+def is_allowed_fixture_database(address: URL, environment: str) -> bool:
+    """Keep fixture imports local, allowing only the dedicated rehearsal DB in Docker."""
+    is_postgres = address.get_backend_name() == "postgresql"
+    if not is_postgres:
+        return False
+    if address.host in ("127.0.0.1", "localhost") and address.database == "diplom_mock":
+        return True
+    return (
+        environment == "rehearsal"
+        and address.host == "db"
+        and address.database == "dn_candidate"
+    )
+
+
 def main() -> None:
     """Load fixture records atomically. An existing import is preserved."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,12 +55,11 @@ def main() -> None:
 def import_fixture(data: dict) -> None:
     """Load synthetic fixture data using a single environment-provided password."""
     address = engine.url
-    if (
-        address.get_backend_name() != "postgresql"
-        or address.host not in ("127.0.0.1", "localhost")
-        or address.database != "diplom_mock"
-    ):
-        raise SystemExit("Set DATABASE_URL to a local PostgreSQL database named diplom_mock")
+    if not is_allowed_fixture_database(address, ENVIRONMENT):
+        raise SystemExit(
+            "Use local PostgreSQL diplom_mock or the isolated rehearsal database "
+            "dn_candidate on the Docker service host db"
+        )
     password = os.getenv("SEED_PASSWORD", "")
     if not 10 <= len(password) <= 128:
         raise SystemExit("Set the shared SEED_PASSWORD for the local mock fixture database")

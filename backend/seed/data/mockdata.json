@@ -553,5 +553,25 @@
       "group_name": "АРД-21-1",
       "record_book_number": "212402"
     }
+  ],
+  "topics": [
+    {
+      "title": "[Тест стенда] Сервис сопровождения ВКР",
+      "description": "Синтетическая опубликованная тема для проверки каталога, подачи заявки и её решения.",
+      "category": "Информационные системы",
+      "supervisor_user_id": "U004",
+      "department_id": "DEP-IT",
+      "program_code": "09.03.02",
+      "status": "published"
+    },
+    {
+      "title": "[Тест стенда] Аналитика тем кафедры экономики",
+      "description": "Синтетическая опубликованная тема для проверки взаимодействия студентов и сотрудников кафедры.",
+      "category": "Экономика",
+      "supervisor_user_id": "U007",
+      "department_id": "DEP-IE",
+      "program_code": "38.03.01",
+      "status": "published"
+    }
   ]
 }
