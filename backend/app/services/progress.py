@@ -25,8 +25,20 @@ from backend.app.services.profiles import require_supervisor_profile
 from backend.app.services.workflow import commit_workflow
 
 PROGRESS_TRANSITIONS: dict[AssignmentStage, frozenset[AssignmentStage]] = {
-    AssignmentStage.IN_PROGRESS: frozenset(AssignmentStage),
-    AssignmentStage.UNDER_REVIEW: frozenset(AssignmentStage),
+    AssignmentStage.IN_PROGRESS: frozenset(
+        (
+            AssignmentStage.IN_PROGRESS,
+            AssignmentStage.UNDER_REVIEW,
+            AssignmentStage.ADMITTED_TO_DEFENSE,
+        )
+    ),
+    AssignmentStage.UNDER_REVIEW: frozenset(
+        (
+            AssignmentStage.IN_PROGRESS,
+            AssignmentStage.UNDER_REVIEW,
+            AssignmentStage.ADMITTED_TO_DEFENSE,
+        )
+    ),
     AssignmentStage.ADMITTED_TO_DEFENSE: frozenset(
         (AssignmentStage.ADMITTED_TO_DEFENSE, AssignmentStage.DEFENDED)
     ),
@@ -59,6 +71,14 @@ def validated_progress(assignment: Assignment, data: AssignmentProgressUpdate) -
     if assignment.status != AssignmentStatus.ACTIVE:
         raise HTTPException(status_code=409, detail="Only active assignments can be updated")
     if data.current_stage not in PROGRESS_TRANSITIONS[assignment.current_stage]:
+        if (
+            data.current_stage == AssignmentStage.DEFENDED
+            and assignment.current_stage != AssignmentStage.ADMITTED_TO_DEFENSE
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Work must be admitted to defense before being marked defended",
+            )
         raise HTTPException(status_code=409, detail="Admission cannot be undone through progress")
     if data.current_stage == AssignmentStage.DEFENDED and data.progress_percent != 100:
         raise HTTPException(status_code=422, detail="Defended work must have 100 percent progress")

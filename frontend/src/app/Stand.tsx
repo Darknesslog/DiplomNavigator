@@ -3,7 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { apiClient, API_BASE_URL } from '../shared/api/client';
 import type { UserProfile } from '../shared/api/auth';
 import { version as frontendVersion } from '../../package.json';
-import { StandAccounts, StandImpact, StandSettings, standMessage, standTime, type StandAccount } from './StandTools';
+import { StandAccounts, StandImpact, StandSettings, type StandAccount } from './StandTools';
+import { standMessage, standTime } from './standFormat';
 import './Stand.css';
 
 export const standEnabled = import.meta.env.VITE_STAND_ENABLED === 'true';

@@ -18,8 +18,6 @@ DiplomNavigator помогает выбирать темы ВКР и управ�
   приложения, ORM-моделям и данным Alembic.
 - [Результаты проверок](docs/test-summary.md) и
   [настройка PostgreSQL-тестов](backend/tests/integration/README.md).
-- [Инструкции Copilot для репозитория](.github/copilot-instructions.md) —
-  правила навигации и поддержки документации для агентов, работающих с кодом.
 
 ## Функциональность и состояние реализации
 

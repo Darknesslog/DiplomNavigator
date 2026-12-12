@@ -39,7 +39,6 @@
 | `alembic.ini` | Конфигурация Alembic |
 | `docker-compose*.yml`, `Dockerfile` | Локальные сервисы и контейнерный запуск |
 | `README.md` | Вводная информация, quick start и ссылки на актуальные документы |
-| `.github/copilot-instructions.md` | Инструкции Copilot: навигация, проверка источников истины и обновление документации |
 | `frontend/package.json`, `frontend/package-lock.json` | Frontend-зависимости и команды npm |
 
 Локальный `.env` не является документацией и не должен читаться, копироваться или
@@ -229,17 +228,15 @@ frontend/src/main.tsx
 | Документ | Для чего открывать |
 |---|---|
 | `README.md` | Назначение, текущий объём и локальный quick start |
-| `.github/copilot-instructions.md` | Правила работы Copilot с кодом и документацией |
 | `docs/architecture.md` | Текущая архитектура frontend/backend, хранилища и rehearsal-компонента |
 | `docs/api-endpoints.md` | Список маршрутов и ролей |
-| `docs/backend-interaction.md`, `docs/workflow.md` | Пользовательские сценарии и статусы |
+| `docs/workflow.md` | Пользовательские сценарии и статусы |
 | `docs/er.md`, `docs/dbdiagram.dbml`, `sql/schema.sql` | Сущности и структура данных |
 | `docs/migration-history.md` | История и вершина миграций |
 | `docs/application-transactions.md` | Гонки, блокировки и атомарность заявок |
 | `docs/topic-department-contract.md` | Контракт тем и области кафедры |
-| `docs/frontend-integration.md` | Какие экраны реально подключены к backend, а где остались mocks |
+| `docs/frontend-integration.md` | Фактическое подключение UI к backend на конкретной ветке и оставшиеся mocks |
 | `docs/business-workflow-revision-2026-12-03.md` | Текущее поведение, целевые правила и открытые решения — статусы отделены |
-| `docs/frontend-integration.md` | Фактическое подключение UI к backend на конкретной ветке |
 | `docs/dnam-checklist.md`, `docs/guzenko-acceptance.md` | Репетиция и сценарии приёмки текущего кандидата стенда |
 | `docs/test-summary.md` | Проверки с датой, commit/branch и ограничениями результата |
 | `feature/` | Исторические и предметные контракты; проверяйте указанный в них commit |

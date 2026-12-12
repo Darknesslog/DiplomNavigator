@@ -365,6 +365,19 @@ def submit_assignment_stage(
         assignment_id=assignment.id,
         stage_progress_id=progress.id,
     )
+    record_notification(
+        db,
+        user_id=assignment.supervisor.user_id,
+        kind=NotificationKind.STAGE_SUBMITTED,
+        title="Студент отправил этап на проверку",
+        body=progress.title,
+        payload={
+            "assignment_id": assignment.id,
+            "stage_id": stage_id,
+            "student_id": assignment.student_id,
+        },
+        created_at=submitted_at,
+    )
     commit_workflow(db)
     db.refresh(progress)
     return progress
@@ -413,8 +426,22 @@ def receive_submission(
     if submission.id != submission_id:
         raise HTTPException(status_code=409, detail="Reload the latest submission before receipt")
     if submission.received_at is None:
-        submission.received_at = workflow_now(db)
+        received_at = workflow_now(db)
+        submission.received_at = received_at
         submission.received_by_user_id = actor.id
+        record_notification(
+            db,
+            user_id=progress.assignment.student.user_id,
+            kind=NotificationKind.STAGE_RECEIVED,
+            title="Научрук подтвердил получение материала",
+            body=progress.title,
+            payload={
+                "assignment_id": assignment_id,
+                "stage_id": stage_id,
+                "submission_id": submission.id,
+            },
+            created_at=received_at,
+        )
     commit_workflow(db)
     db.refresh(submission)
     return submission
@@ -426,9 +453,22 @@ def accept_assignment_stage(
     progress = _stage_for_review(db, actor, assignment_id, stage_id)
     if progress.submissions[-1].received_at is None:
         raise HTTPException(status_code=409, detail="Confirm receipt of the latest submission first")
-    progress.completed_at = workflow_now(db)
+    accepted_at = workflow_now(db)
+    progress.completed_at = accepted_at
     progress.completed_by_user_id = actor.id
     progress.completion_comment = comment
+    record_notification(
+        db,
+        user_id=progress.assignment.student.user_id,
+        kind=NotificationKind.STAGE_ACCEPTED,
+        title="Этап ВКР принят руководителем",
+        body=comment or progress.title,
+        payload={
+            "assignment_id": assignment_id,
+            "stage_id": stage_id,
+        },
+        created_at=accepted_at,
+    )
     commit_workflow(db)
     db.refresh(progress)
     return progress
