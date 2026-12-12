@@ -19,6 +19,7 @@ import { ZavkaDashboardPage } from '../pages/zavkaf/ZavkaDashboardPage';
 import { ZavkaSupervisorsPage } from '../pages/zavkaf/ZavkaSupervisorsPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
 import { Layout } from '../widgets/Layout/Layout';
+import { StandPanel, standEnabled } from './Stand';
 
 interface AppRouterProps {
   profile: UserProfile | null;
@@ -37,6 +38,7 @@ export function AppRouter(props: AppRouterProps) {
   const homeRoute = profile ? getHomeRoute(profile) : '/login';
 
   const routes = useRoutes([
+    ...(standEnabled ? [{ path: '/stand', element: <StandPanel /> }] : []),
     {
       path: '/login',
       element: profile ? (

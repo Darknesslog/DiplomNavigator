@@ -1,5 +1,7 @@
 """Scoped database projections for dashboard and application screens."""
 
+from collections import defaultdict
+
 from fastapi import HTTPException
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, selectinload
@@ -20,13 +22,15 @@ from backend.app.models import (
 from backend.app.schemas.application import StudentApplicationResponse
 from backend.app.schemas.dashboard import (
     AssignmentDetail,
+    DepartmentSupervisorWorkload,
     HeadDashboard,
     StudentDetail,
     SupervisorDashboard,
     SupervisorWorkload,
     TopicCounts,
+    WorkloadStudent,
 )
-from backend.app.schemas.presentation import StudentSummary
+from backend.app.schemas.presentation import STAGE_LABELS, StudentSummary
 from backend.app.schemas.supervisor import ProgressHistoryEntry
 from backend.app.services.accounts import check_department_scope, require_department
 from backend.app.services.profiles import require_supervisor_profile
@@ -290,18 +294,56 @@ def department_workload(
     department_id: int | None,
     offset: int,
     limit: int,
-) -> list[SupervisorWorkload]:
+    include_students: bool,
+) -> list[DepartmentSupervisorWorkload]:
     """Return a bounded workload table in the head's authorized department."""
     department = scoped_department(db, actor, department_id)
-    return [
-        workload_card(teacher, load, planned_load)
-        for teacher, load, planned_load in db.execute(
-            workload_query()
-            .where(Teacher.department_id == department.id)
-            .order_by(Teacher.id)
-            .offset(offset)
-            .limit(limit)
+    rows = db.execute(
+        workload_query()
+        .where(Teacher.department_id == department.id)
+        .order_by(Teacher.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    students: dict[int, list[WorkloadStudent]] = defaultdict(list)
+    if include_students and rows:
+        assignments = (
+            select(Assignment)
+            .join(Assignment.topic)
+            .where(
+                Assignment.supervisor_id.in_([teacher.id for teacher, _, _ in rows]),
+                Assignment.status == AssignmentStatus.ACTIVE,
+                Topic.department_id == department.id,
+            )
+            .options(
+                selectinload(Assignment.student).selectinload(Student.user),
+                selectinload(Assignment.student).selectinload(Student.group),
+                selectinload(Assignment.topic),
+                selectinload(Assignment.stage_progress),
+            )
+            .order_by(Assignment.student_id, Assignment.id)
         )
+        for assignment in db.scalars(assignments):
+            student = StudentSummary.model_validate(assignment.student)
+            readiness = assignment.readiness_percent
+            students[assignment.supervisor_id].append(
+                WorkloadStudent(
+                    id=student.id,
+                    full_name=student.full_name,
+                    group_name=student.group_name,
+                    topic_title=assignment.topic.title,
+                    progress_percent=(
+                        assignment.progress_percent if readiness is None else readiness
+                    ),
+                    current_stage_label=STAGE_LABELS[assignment.current_stage],
+                )
+            )
+    return [
+        DepartmentSupervisorWorkload(
+            **workload_card(teacher, load, planned_load).model_dump(),
+            students=students[teacher.id],
+        )
+        for teacher, load, planned_load in rows
     ]
 
 

@@ -10,7 +10,7 @@ export const apiClient = async <T = unknown>(
   const token = localStorage.getItem('access_token');
 
   const headers = new Headers(options.headers);
-  if (options.body) {
+  if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {
@@ -21,6 +21,12 @@ export const apiClient = async <T = unknown>(
     ...options,
     headers,
   });
+
+  if (import.meta.env.VITE_STAND_ENABLED === 'true' && !endpoint.startsWith('/stand/')) {
+    window.dispatchEvent(new CustomEvent('stand-response', {
+      detail: `${options.method ?? 'GET'} ${endpoint.split('?')[0]} · ${response.status}`,
+    }));
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));

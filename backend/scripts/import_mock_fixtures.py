@@ -1,12 +1,15 @@
-"""Load the Qwen catalog into a dedicated local PostgreSQL database."""
+"""Load the mock catalog into a dedicated local PostgreSQL database."""
 
 import argparse
 import json
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 from sqlalchemy import select, text
+from sqlalchemy.engine import URL
 
+from backend.app.config import ENVIRONMENT
 from backend.app.db import SessionLocal, engine
 from backend.app.models import (
     AcademicPeriod,
@@ -26,27 +29,53 @@ from backend.app.security import hash_password
 from backend.scripts.seed import load_json
 
 
+def is_allowed_fixture_database(address: URL, environment: str) -> bool:
+    """Keep fixture imports local, allowing only the dedicated rehearsal DB in Docker."""
+    is_postgres = address.get_backend_name() == "postgresql"
+    if not is_postgres:
+        return False
+    if address.host in ("127.0.0.1", "localhost") and address.database == "diplom_mock":
+        return True
+    return (
+        environment == "rehearsal"
+        and address.host == "db"
+        and address.database == "dn_candidate"
+    )
+
+
 def main() -> None:
     """Load fixture records atomically. An existing import is preserved."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path)
     fixture_path = parser.parse_args().fixture
-    address = engine.url
-    if (
-        address.get_backend_name() != "postgresql"
-        or address.host not in ("127.0.0.1", "localhost")
-        or address.database != "diplom_qwen"
-    ):
-        raise SystemExit("Set DATABASE_URL to a local PostgreSQL database named diplom_qwen")
     data = json.loads(fixture_path.read_text(encoding="utf-8-sig"))
+    import_fixture(data)
+
+
+def import_fixture(data: dict) -> None:
+    """Load synthetic fixture data using a single environment-provided password."""
+    address = engine.url
+    if not is_allowed_fixture_database(address, ENVIRONMENT):
+        raise SystemExit(
+            "Use local PostgreSQL diplom_mock or the isolated rehearsal database "
+            "dn_candidate on the Docker service host db"
+        )
+    password = os.getenv("SEED_PASSWORD", "")
+    if not 10 <= len(password) <= 128:
+        raise SystemExit("Set the shared SEED_PASSWORD for the local mock fixture database")
     period = load_json("academic_period.json")
     now = datetime.now(UTC)
     engine.echo = False
 
     with SessionLocal.begin() as db:
         db.execute(text("SELECT pg_advisory_xact_lock(1063984)"))
-        if db.scalar(select(User.id).limit(1)) is not None:
-            raise SystemExit("The fixture database already contains users")
+        existing = dict(db.execute(select(User.email, User.role)).all())
+        if existing:
+            expected = {entry["email"].lower(): UserRole(entry["role"]) for entry in data["users"]}
+            if existing == expected:
+                print(f"All {len(existing)} mock accounts are already loaded")
+                return
+            raise SystemExit("The fixture database already contains a different account set")
 
         faculty = Faculty(name="Учебный факультет DiplomNavigator", short_name="DN")
         db.add(faculty)
@@ -88,7 +117,7 @@ def main() -> None:
                 first_name=entry["first_name"],
                 last_name=entry["last_name"],
                 middle_name=entry["middle_name"],
-                password_hash=hash_password(entry["password"]),
+                password_hash=hash_password(password),
                 role=UserRole(entry["role"]),
             )
             for entry in data["users"]
@@ -150,7 +179,7 @@ def main() -> None:
                     raise ValueError(f"Program outside supervisor's department: {key}")
                 db.add(TeacherProgram(teacher_id=teacher.id, program_code=code))
 
-        for entry in data["topics"]:
+        for entry in data.get("topics", []):
             owner = entry["supervisor_user_id"]
             teacher = supervisors[owner]
             department = departments[entry["department_id"]]
@@ -175,7 +204,7 @@ def main() -> None:
             )
 
     print(
-        f"Imported {len(accounts)} accounts, {len(programs)} programs, {len(data['topics'])} topics"
+        f"Imported {len(accounts)} accounts, {len(programs)} programs, {len(data.get('topics', []))} topics"
     )
 
 

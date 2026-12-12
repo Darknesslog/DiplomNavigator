@@ -137,10 +137,17 @@ class NotificationKind(StrEnum):
     STAGE_DEADLINE_CHANGED = "stage_deadline_changed"
     LOW_STAGE_FEEDBACK = "low_stage_feedback"
     ASSIGNMENT_CANCELLED = "assignment_cancelled"
+    STAND_NOTICE = "stand_notice"
     TOPIC_PROPOSAL_SUBMITTED = "topic_proposal_submitted"
     TOPIC_PROPOSAL_INVITATION = "topic_proposal_invitation"
     TOPIC_PROPOSAL_RESPONSE = "topic_proposal_response"
     TOPIC_PROPOSAL_DECISION = "topic_proposal_decision"
+    STAGE_SUBMITTED = "stage_submitted"
+    STAGE_RECEIVED = "stage_received"
+    STAGE_ACCEPTED = "stage_accepted"
+    STUDENT_DEADLINE_OVERDUE = "student_deadline_overdue"
+    SUPERVISOR_REVIEW_OVERDUE = "supervisor_review_overdue"
+    STAGE_ATTENTION_NOTICE = "stage_attention_notice"
 
 
 def db_enum(enum_cls: type[StrEnum], name: str, length: int = 32) -> Enum:

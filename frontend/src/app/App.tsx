@@ -5,6 +5,7 @@ import { readAppearance, saveAppearance } from '../shared/api/supervisorAppearan
 import { fetchSupervisorNotifications } from '../shared/api/supervisorAccount';
 import type { SupervisorNotification } from '../entities/user/supervisorAccount';
 import { AppRouter } from './router';
+import { StandMonitor, standEnabled } from './Stand';
 
 export const App = () => {
   const [appearance, setAppearance] = useState(readAppearance);
@@ -60,7 +61,8 @@ export const App = () => {
     setNotificationError('');
   };
 
-  return (
+  return <>
+    {standEnabled && <StandMonitor profile={profile} />}
     <AppRouter
       profile={profile}
       isBootstrapping={isBootstrapping}
@@ -72,5 +74,5 @@ export const App = () => {
       onLoginSuccess={handleLogin}
       onLogout={handleLogout}
     />
-  );
+  </>;
 };

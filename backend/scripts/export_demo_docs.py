@@ -8,7 +8,19 @@ from alembic.script import ScriptDirectory
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
-from backend.app.api import accounts, auth, read_models, stages, supervisor, topics, workflows
+from backend.app.api import (
+    accounts,
+    auth,
+    read_models,
+    stages,
+    stand,
+    supervisor,
+    topic_proposals,
+    topics,
+    work_comments,
+    work_files,
+    workflows,
+)
 from backend.app.main import app
 from backend.app.models import Base
 
@@ -23,6 +35,8 @@ def dependency_roles(dependant: Dependant) -> tuple[set[str], bool]:
         call = dependency.call
         if getattr(call, "__name__", "") == "get_current_user":
             authenticated = True
+        if call is stand.operator:
+            roles.add("Оператор стенда")
         if inspect.isfunction(call):
             roles.update(
                 str(role) for role in inspect.getclosurevars(call).nonlocals.get("roles", ())
@@ -91,7 +105,19 @@ def build_history() -> str:
 def source_routes() -> dict[tuple[str, str], APIRoute]:
     """Index concrete source routes despite deferred FastAPI include_router handling."""
     routes = {}
-    for module in (accounts, auth, read_models, stages, supervisor, topics, workflows):
+    for module in (
+        accounts,
+        auth,
+        read_models,
+        stages,
+        stand,
+        supervisor,
+        topic_proposals,
+        topics,
+        work_comments,
+        work_files,
+        workflows,
+    ):
         for route in module.router.routes:
             if isinstance(route, APIRoute):
                 for method in route.methods:
@@ -106,6 +132,7 @@ def build_endpoints() -> str:
         "",
         "Сгенерировано из зарегистрированных маршрутов. Ownership и кафедра проверяются сервисами.",
         "Списки ограничены limit/offset. Завкаф принимает решения через `/reservations`.",
+        "Маршруты `/stand/*` включаются только в изолированном rehearsal-окружении.",
         "",
         "| Метод | Endpoint | Роли | Действие |",
         "| --- | --- | --- | --- |",
@@ -113,7 +140,22 @@ def build_endpoints() -> str:
     # FastAPI may defer included routers; enumerate the public OpenAPI inventory,
     # then recover role dependencies from the source routers rather than app.routes.
     routes = source_routes()
-    for path, operations in app.openapi()["paths"].items():
+    paths = {path: dict(operations) for path, operations in app.openapi()["paths"].items()}
+    # The rehearsal router is intentionally absent from OpenAPI outside its
+    # isolated environment, but its contract still belongs in this inventory.
+    for route in stand.router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        operations = paths.setdefault(route.path, {})
+        for method in route.methods or ():
+            operations.setdefault(
+                method.lower(),
+                {
+                    "description": route.description or "",
+                    "summary": route.summary or "",
+                },
+            )
+    for path, operations in paths.items():
         for method, operation in operations.items():
             route = routes.get((method, path)) or routes.get((method, path.removeprefix("/auth")))
             roles, authenticated = dependency_roles(route.dependant) if route else (set(), False)
@@ -122,7 +164,10 @@ def build_endpoints() -> str:
                 if roles
                 else ("Все авторизованные" if authenticated else "Публичный")
             )
-            action = (operation.get("description") or operation.get("summary", "")).splitlines()[0]
+            action_text = operation.get("description") or operation.get("summary")
+            if not action_text:
+                action_text = route.endpoint.__name__ if route else "—"
+            action = action_text.splitlines()[0]
             endpoints.append(f"| {method.upper()} | `{path}` | {role_text} | {action} |")
     return "\n".join(endpoints) + "\n"
 

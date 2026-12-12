@@ -39,6 +39,23 @@ class SupervisorWorkload(BaseModel):
     planned_over_limit: bool
 
 
+class WorkloadStudent(BaseModel):
+    """Student and work summary for an active departmental assignment."""
+
+    id: int
+    full_name: str
+    group_name: str
+    topic_title: str
+    progress_percent: float = Field(ge=0, le=100)
+    current_stage_label: str
+
+
+class DepartmentSupervisorWorkload(SupervisorWorkload):
+    """Departmental workload with its optional roster."""
+
+    students: list[WorkloadStudent] = Field(default_factory=list)
+
+
 class SupervisorDashboard(SupervisorWorkload):
     """Counters and up to five recent cards for the authenticated supervisor."""
 

@@ -7,7 +7,9 @@ venv/
 # Environment
 .env
 .env.local
+.env.rehearsal
 fixtures_secrets.json
+secrets.json
 
 # IDE
 .idea/
@@ -33,7 +35,6 @@ GEMINI.md
 /.cursorrules
 /.clinerules
 /.windsurfrules
-/.github/copilot-instructions.md
 /.github/instructions/
 /.github/prompts/
 /.github/agents/

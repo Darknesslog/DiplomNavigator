@@ -107,6 +107,10 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    teacher_study_groups {
+        biginteger teacher_id PK
+        biginteger study_group_id PK
+    }
     topics {
         biginteger id PK
         biginteger period_id FK
@@ -116,6 +120,8 @@ erDiagram
         biginteger proposed_by_student_id FK
         string title
         text description
+        smallinteger max_students
+        text last_moderation_comment
         string category
         string program_code FK
         enum status
@@ -168,6 +174,26 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    topic_proposals {
+        biginteger id PK
+        biginteger student_id FK
+        biginteger period_id FK
+        biginteger department_id FK
+        string program_code FK
+        biginteger preferred_supervisor_id FK
+        string title
+        text description
+        string category
+        text student_motivation
+        smallinteger max_students
+        enum status
+        biginteger decided_by_user_id FK
+        datetime decided_at
+        text decision_comment
+        biginteger topic_id FK
+        datetime created_at
+        datetime updated_at
+    }
     topic_stages {
         biginteger id PK
         biginteger topic_id FK
@@ -209,6 +235,7 @@ erDiagram
         text description
         integer position
         datetime due_at
+        datetime individual_due_at
         boolean is_included
         datetime completed_at
         biginteger completed_by_user_id FK
@@ -220,11 +247,30 @@ erDiagram
         biginteger id PK
         biginteger topic_id FK
         biginteger application_id FK
+        biginteger assignment_id FK
         string original_name
         string storage_key
         string mime_type
         biginteger size_bytes
         biginteger uploaded_by_user_id FK
+        datetime created_at
+        datetime updated_at
+    }
+    topic_proposal_history {
+        biginteger id PK
+        biginteger proposal_id FK
+        string action
+        biginteger changed_by_user_id FK
+        text comment
+        biginteger topic_id FK
+        datetime created_at
+    }
+    topic_proposal_invitations {
+        biginteger id PK
+        biginteger proposal_id FK
+        biginteger student_id FK
+        enum status
+        datetime responded_at
         datetime created_at
         datetime updated_at
     }
@@ -237,12 +283,73 @@ erDiagram
         json before_data
         json after_data
     }
+    work_comments {
+        biginteger id PK
+        biginteger assignment_id FK
+        biginteger author_id FK
+        datetime created_at
+        text body
+    }
+    assignment_stage_feedback {
+        biginteger id PK
+        biginteger stage_progress_id FK
+        biginteger author_user_id FK
+        biginteger recipient_user_id FK
+        string author_role
+        smallinteger rating
+        text comment
+        datetime created_at
+        datetime updated_at
+    }
     assignment_stage_submissions {
         biginteger id PK
         biginteger stage_progress_id FK
         biginteger submitted_by_user_id FK
         datetime submitted_at
         text comment
+        datetime received_at
+        biginteger received_by_user_id FK
+    }
+    attachment_chunks {
+        biginteger attachment_id PK
+        integer position PK
+        largebinary content
+    }
+    student_activity_events {
+        biginteger id PK
+        biginteger student_id FK
+        string activity_type
+        datetime occurred_at
+        biginteger assignment_id FK
+        biginteger stage_progress_id FK
+    }
+    assignment_stage_feedback_history {
+        biginteger id PK
+        biginteger feedback_id FK
+        biginteger changed_by_user_id FK
+        datetime changed_at
+        smallinteger previous_rating
+        text previous_comment
+        smallinteger rating
+        text comment
+    }
+    attention_signals {
+        biginteger id PK
+        biginteger stage_progress_id FK
+        biginteger source_feedback_id FK
+        string event_key
+        string kind
+        string reason
+        datetime triggered_at
+        datetime due_at_snapshot
+        datetime activity_at_detection
+        string status
+        datetime resolved_at
+        biginteger resolved_by_user_id FK
+        text resolution_comment
+        string resolution_type
+        datetime created_at
+        datetime updated_at
     }
     faculties ||--o{ departments : "faculty_id"
     users ||--o{ notifications : "user_id"
@@ -260,6 +367,8 @@ erDiagram
     users ||--o{ students : "user_id"
     study_groups ||--o{ students : "group_id"
     departments |o--o{ students : "department_id"
+    teachers ||--o{ teacher_study_groups : "teacher_id"
+    study_groups ||--o{ teacher_study_groups : "study_group_id"
     academic_periods ||--o{ topics : "period_id"
     teachers ||--o{ topics : "supervisor_id"
     departments |o--o{ topics : "department_id"
@@ -275,6 +384,13 @@ erDiagram
     topics ||--o{ topic_deletion_requests : "topic_id"
     users ||--o{ topic_deletion_requests : "requested_by_user_id"
     users |o--o{ topic_deletion_requests : "decided_by_user_id"
+    students ||--o{ topic_proposals : "student_id"
+    academic_periods ||--o{ topic_proposals : "period_id"
+    departments ||--o{ topic_proposals : "department_id"
+    academic_programs |o--o{ topic_proposals : "program_code"
+    teachers |o--o{ topic_proposals : "preferred_supervisor_id"
+    users |o--o{ topic_proposals : "decided_by_user_id"
+    topics |o--o{ topic_proposals : "topic_id"
     topics ||--o{ topic_stages : "topic_id"
     users |o--o{ topic_stages : "archived_by_user_id"
     users ||--o{ topic_stages : "created_by_user_id"
@@ -287,11 +403,32 @@ erDiagram
     users |o--o{ assignment_stage_progress : "completed_by_user_id"
     topics |o--o{ attachments : "topic_id"
     applications |o--o{ attachments : "application_id"
+    assignments |o--o{ attachments : "assignment_id"
     users |o--o{ attachments : "uploaded_by_user_id"
+    topic_proposals ||--o{ topic_proposal_history : "proposal_id"
+    users |o--o{ topic_proposal_history : "changed_by_user_id"
+    topics |o--o{ topic_proposal_history : "topic_id"
+    topic_proposals ||--o{ topic_proposal_invitations : "proposal_id"
+    students ||--o{ topic_proposal_invitations : "student_id"
     topic_stages ||--o{ topic_stage_history : "topic_stage_id"
     users ||--o{ topic_stage_history : "changed_by_user_id"
+    assignments ||--o{ work_comments : "assignment_id"
+    users ||--o{ work_comments : "author_id"
+    assignment_stage_progress ||--o{ assignment_stage_feedback : "stage_progress_id"
+    users ||--o{ assignment_stage_feedback : "author_user_id"
+    users ||--o{ assignment_stage_feedback : "recipient_user_id"
     assignment_stage_progress ||--o{ assignment_stage_submissions : "stage_progress_id"
     users ||--o{ assignment_stage_submissions : "submitted_by_user_id"
+    users |o--o{ assignment_stage_submissions : "received_by_user_id"
+    attachments ||--o{ attachment_chunks : "attachment_id"
+    students ||--o{ student_activity_events : "student_id"
+    assignments |o--o{ student_activity_events : "assignment_id"
+    assignment_stage_progress |o--o{ student_activity_events : "stage_progress_id"
+    assignment_stage_feedback ||--o{ assignment_stage_feedback_history : "feedback_id"
+    users ||--o{ assignment_stage_feedback_history : "changed_by_user_id"
+    assignment_stage_progress ||--o{ attention_signals : "stage_progress_id"
+    assignment_stage_feedback |o--o{ attention_signals : "source_feedback_id"
+    users |o--o{ attention_signals : "resolved_by_user_id"
 ```
 
 Частичные уникальные индексы обеспечивают одно активное закрепление
