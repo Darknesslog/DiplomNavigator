@@ -1,57 +1,519 @@
 /* src/pages/zavkaf/ZavkaDashboardPage.css */
-.zavkaf-header {
-  margin-bottom: 24px;
-}
-
-.zavkaf-title {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--color-brand-blue);
-}
-
-.workload-list {
-  background: var(--color-bg-white);
-  border-radius: 16px;
-  border: 1px solid var(--color-border);
-  padding: 24px;
+.zk-dashboard {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
-.workload-item {
+.zk-page-head {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.workload-top {
-  display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
 }
 
-.workload-name {
-  font-size: 15px;
+.zk-page-title {
+  font-size: 28px;
+  line-height: 1.25;
   font-weight: 700;
   color: var(--color-brand-blue);
+  letter-spacing: -0.02em;
 }
 
-.workload-deg {
+.zk-page-subtitle {
+  margin-top: 4px;
   font-size: 13px;
   color: var(--color-text-muted);
 }
 
-.workload-bar-bg {
+.zk-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-white);
+  color: var(--color-text-dark);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.zk-refresh-btn:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.zk-refresh-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* 4 карточки метрик в hero */
+.zk-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.zk-kpi-card {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.zk-kpi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zk-kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #2563eb;
+}
+
+.zk-kpi-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.zk-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.zk-kpi-value {
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--color-brand-blue);
+  letter-spacing: -0.02em;
+}
+
+.zk-kpi-delta {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.zk-kpi-delta--up {
+  color: #16a34a;
+}
+
+.zk-kpi-delta--down {
+  color: #dc2626;
+}
+
+/* Основные секции */
+.zk-main-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.zk-card {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 22px 24px;
+}
+
+.zk-card-header {
+  margin-bottom: 16px;
+}
+
+.zk-section-title {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-brand-blue);
+}
+
+.zk-section-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* Фильтры */
+.zk-filters-bar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.3fr) repeat(3, minmax(145px, 1fr)) auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.zk-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.zk-search-icon {
+  position: absolute;
+  left: 11px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.zk-search-input {
   width: 100%;
-  height: 6px;
-  background-color: #F1F5F9;
-  border-radius: 3px;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-white);
+  color: var(--color-text-dark);
+  font-size: 13px;
+}
+
+.zk-search-input::placeholder {
+  color: #94a3b8;
+}
+
+.zk-select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-white);
+  color: var(--color-text-dark);
+  font-size: 13px;
+}
+
+.zk-reset-btn {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.zk-reset-btn:hover {
+  background-color: #1d4ed8;
+}
+
+/* Таблица заявок */
+.zk-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #eef2f6;
+  border-radius: 10px;
+}
+
+.zk-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.zk-table thead th {
+  padding: 11px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #64748b;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.zk-table tbody td {
+  padding: 13px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.zk-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.zk-row--active {
+  background-color: #eff6ff;
+}
+
+.zk-person-link {
+  color: #2563eb;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.zk-person-link:hover {
+  text-decoration: underline;
+}
+
+.zk-muted-cell {
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.zk-topic-cell {
+  max-width: 310px;
+}
+
+.zk-topic-text {
+  color: var(--color-text-dark);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.workload-bar-fill {
-  height: 100%;
-  background-color: #4D6F91;
-  border-radius: 3px;
+.zk-topic-text--expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.zk-expand-btn {
+  margin-top: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.zk-expand-btn:hover {
+  text-decoration: underline;
+}
+
+.zk-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.zk-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.zk-status--approved {
+  background-color: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+}
+
+.zk-status--rework {
+  background-color: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+.zk-status--pending {
+  background-color: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}
+
+.zk-status--rejected {
+  background-color: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.zk-status--nodata {
+  background-color: #f8fafc;
+  color: #64748b;
+  border-color: #e2e8f0;
+}
+
+.zk-empty-row {
+  text-align: center;
+  padding: 28px 16px !important;
+  color: var(--color-text-muted);
+}
+
+/* Пагинация */
+.zk-pagination-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.zk-pagination-summary {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.zk-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zk-page-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-white);
+  color: var(--color-text-dark);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.zk-page-btn:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.zk-page-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.zk-page-btn--active {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.zk-page-ellipsis {
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* Активность кафедры */
+.zk-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zk-activity-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #eef2f6;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.zk-activity-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-brand-blue);
+}
+
+.zk-activity-meta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.zk-meta-sep {
+  color: #cbd5e1;
+}
+
+.zk-act-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.zk-act-badge--approved {
+  background-color: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+}
+
+.zk-act-badge--assigned {
+  background-color: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}
+
+.zk-act-badge--rejected {
+  background-color: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.zk-act-badge--rework {
+  background-color: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+@media (max-width: 1100px) {
+  .zk-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .zk-filters-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .zk-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .zk-filters-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .zk-activity-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

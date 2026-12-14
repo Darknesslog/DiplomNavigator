@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Navigate, useLocation, useNavigate, useRoutes } from 'react-router-dom';
 import type { Appearance } from '../entities/user/supervisorAccount';
 import type { UserProfile } from '../shared/api/auth';
@@ -17,6 +18,15 @@ import {
 } from '../pages/supervisor/SupervisorExtras';
 import { ZavkaDashboardPage } from '../pages/zavkaf/ZavkaDashboardPage';
 import { ZavkaSupervisorsPage } from '../pages/zavkaf/ZavkaSupervisorsPage';
+import {
+  INITIAL_ZAVKAF_APPLICATIONS,
+  ZavkaApplicationsPage,
+  type ApplicationStatusKey,
+  type ZavkaApplicationItem,
+} from '../pages/zavkaf/ZavkaApplicationsPage';
+import { ZavkaApplicationDetailsPage } from '../pages/zavkaf/ZavkaApplicationDetailsPage';
+import { ZavkaApplicationDecisionPage } from '../pages/zavkaf/ZavkaApplicationDecisionPage';
+import { ZavkaTopicsPage } from '../pages/zavkaf/ZavkaTopicsPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
 import { Layout } from '../widgets/Layout/Layout';
 
@@ -232,20 +242,129 @@ function DepartmentRoutes({
   const location = useLocation();
   const navigate = useNavigate();
   const page = getPageForPath('zavkaf', location.pathname);
+
+  const [applications, setApplications] = useState<ZavkaApplicationItem[]>(
+    INITIAL_ZAVKAF_APPLICATIONS,
+  );
+  const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(
+    INITIAL_ZAVKAF_APPLICATIONS[0]?.id ?? null,
+  );
+
   if (!page) return <Navigate to={APP_ROUTES.zavkaf.dashboard} replace />;
+
+  const selectedApplication =
+    applications.find((item) => item.id === selectedApplicationId) ??
+    applications[0];
+
+  const handleOpenDetails = (application: ZavkaApplicationItem) => {
+    setSelectedApplicationId(application.id);
+    navigate(APP_ROUTES.zavkaf['application-details']);
+  };
+
+  const handleBackToApplications = () => {
+    navigate(APP_ROUTES.zavkaf.applications);
+  };
+
+  const handleOpenDecision = () => {
+    navigate(APP_ROUTES.zavkaf['application-decision']);
+  };
+
+  const handleBackToDetails = () => {
+    navigate(APP_ROUTES.zavkaf['application-details']);
+  };
+
+  const handleStatusChanged = (
+    applicationId: number,
+    nextStatus: ApplicationStatusKey,
+    comment: string,
+  ) => {
+    const nextStageLabel =
+      nextStatus === 'approved'
+        ? 'Тема утверждена заведующим'
+        : nextStatus === 'rework'
+          ? 'Отправлена на доработку'
+          : nextStatus === 'rejected'
+            ? 'Заявка отклонена'
+            : 'На согласовании';
+
+    setApplications((prev) =>
+      prev.map((item) => {
+        if (item.id !== applicationId) return item;
+        return {
+          ...item,
+          status: nextStatus,
+          comment,
+          stageLabel: nextStageLabel,
+          history: [
+            {
+              id: `hist-${Date.now()}`,
+              title: nextStageLabel,
+              timeLabel: 'Сегодня, только что',
+              active: true,
+            },
+            ...item.history.map((h) => ({ ...h, active: false })),
+          ],
+        };
+      }),
+    );
+  };
+
+  const handleDecisionCompleted = (
+    applicationId: number,
+    nextStatus: ApplicationStatusKey,
+    comment: string,
+  ) => {
+    handleStatusChanged(applicationId, nextStatus, comment);
+    handleBackToDetails();
+  };
+
+  const sidebarActiveTab =
+    page === 'application-details' || page === 'application-decision'
+      ? 'applications'
+      : page;
 
   return (
     <Layout
       appearance={props.appearance}
       userRole={profile.role}
-      activeTab={page}
-      onTabChange={(nextPage) => navigate(getRoleRoute('zavkaf', nextPage) ?? APP_ROUTES.zavkaf.dashboard)}
+      activeTab={sidebarActiveTab}
+      onTabChange={(nextPage) =>
+        navigate(getRoleRoute('zavkaf', nextPage) ?? APP_ROUTES.zavkaf.dashboard)
+      }
       userName={[profile.last_name, profile.first_name].filter(Boolean).join(' ')}
       onLogout={props.onLogout}
     >
-      {page === 'dashboard' && <ZavkaDashboardPage />}
-      {page === 'applications' && <SupervisorTopicsApplicationsPage department />}
+      {page === 'dashboard' && (
+        <ZavkaDashboardPage
+          onNavigate={(nextPage) =>
+            navigate(getRoleRoute('zavkaf', nextPage) ?? APP_ROUTES.zavkaf.dashboard)
+          }
+        />
+      )}
+      {page === 'applications' && (
+        <ZavkaApplicationsPage
+          applications={applications}
+          selectedApplicationId={selectedApplicationId}
+          onOpenDetails={handleOpenDetails}
+        />
+      )}
+      {page === 'application-details' && (
+        <ZavkaApplicationDetailsPage
+          application={selectedApplication}
+          onBackToApplications={handleBackToApplications}
+          onProceedToDecision={handleOpenDecision}
+          onStatusChanged={handleStatusChanged}
+        />
+      )}
+      {page === 'application-decision' && (
+        <ZavkaApplicationDecisionPage
+          application={selectedApplication}
+          onBackToDetails={handleBackToDetails}
+          onDecisionCompleted={handleDecisionCompleted}
+        />
+      )}
       {page === 'supervisors' && <ZavkaSupervisorsPage />}
+      {page === 'topics' && <ZavkaTopicsPage />}
       {page === 'reports' && <div>Отчёты (в разработке)</div>}
       {page === 'settings' && <SettingsPage onLogout={props.onLogout} />}
     </Layout>
