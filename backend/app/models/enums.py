@@ -83,6 +83,7 @@ class TopicProposalStatus(StrEnum):
     """Department decision lifecycle for a student-submitted topic."""
 
     PENDING = "pending"
+    CHANGES_REQUESTED = "changes_requested"
     APPROVED = "approved"
     REJECTED = "rejected"
 

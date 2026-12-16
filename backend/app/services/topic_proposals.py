@@ -40,6 +40,7 @@ from backend.app.schemas.topic_proposal import (
     TopicProposalPeriodOption,
     TopicProposalResponse,
     TopicProposalSupervisorOption,
+    TopicProposalUpdate,
 )
 from backend.app.services.assignment_records import new_assignment
 from backend.app.services.locking import lock_participants
@@ -246,6 +247,27 @@ def topic_proposal_supervisors(
     return _supervisor_options(db, proposal.department_id, proposal.program_code)
 
 
+def _validate_preferred_supervisor(
+    db: Session,
+    supervisor_id: int,
+    department_id: int,
+    program_code: str | None,
+) -> Teacher:
+    supervisor = require_available_supervisor(db.get(Teacher, supervisor_id))
+    if supervisor.department_id != department_id:
+        raise HTTPException(
+            status_code=409, detail="Preferred supervisor is outside the department"
+        )
+    if (
+        program_code is not None
+        and db.get(TeacherProgram, (supervisor.id, program_code)) is None
+    ):
+        raise HTTPException(
+            status_code=422, detail="Preferred supervisor does not advise this program"
+        )
+    return supervisor
+
+
 def create_topic_proposal(
     db: Session, actor: User, data: TopicProposalCreate
 ) -> TopicProposalResponse:
@@ -279,19 +301,9 @@ def create_topic_proposal(
     program_code = student.group.program_code
 
     if data.preferred_supervisor_id is not None:
-        supervisor = db.get(Teacher, data.preferred_supervisor_id)
-        supervisor = require_available_supervisor(supervisor)
-        if supervisor.department_id != student.department_id:
-            raise HTTPException(
-                status_code=409, detail="Preferred supervisor is outside the department"
-            )
-        if (
-            program_code is not None
-            and db.get(TeacherProgram, (supervisor.id, program_code)) is None
-        ):
-            raise HTTPException(
-                status_code=422, detail="Preferred supervisor does not advise this program"
-            )
+        _validate_preferred_supervisor(
+            db, data.preferred_supervisor_id, student.department_id, program_code
+        )
 
     eligible = (
         list(
@@ -445,10 +457,15 @@ def decide_topic_proposal(
     proposal_id: int,
     data: TopicProposalDecision,
 ) -> TopicProposalResponse:
-    """Approve into a published topic and assignments, or reject with an audit trail."""
+    """Approve into a published topic, request changes, or reject with an audit trail."""
+    outcome = data.resolved_decision
     reference = _load_proposal(db, proposal_id)
     invited_student_ids = [invite.student_id for invite in reference.invitations]
-    teacher_ids = [data.supervisor_id] if data.approve and data.supervisor_id is not None else []
+    teacher_ids = (
+        [data.supervisor_id]
+        if outcome == TopicProposalStatus.APPROVED and data.supervisor_id is not None
+        else []
+    )
     lock_participants(
         db,
         actor,
@@ -484,7 +501,32 @@ def decide_topic_proposal(
         )
     )
     now = workflow_now(db)
-    if not data.approve:
+    if outcome == TopicProposalStatus.CHANGES_REQUESTED:
+        proposal.status = TopicProposalStatus.CHANGES_REQUESTED
+        proposal.decided_by_user_id = actor.id
+        proposal.decided_at = now
+        proposal.decision_comment = data.comment
+        proposal.history.append(
+            TopicProposalHistory(
+                action="changes_requested",
+                changed_by_user_id=actor.id,
+                comment=data.comment,
+            )
+        )
+        db.add(
+            Notification(
+                user_id=proposal.student.user_id,
+                kind=NotificationKind.TOPIC_PROPOSAL_DECISION,
+                title="Предложение темы отправлено на доработку",
+                body=data.comment,
+                payload={"proposal_id": proposal.id, "decision": "changes_requested"},
+                created_at=now,
+                is_read=False,
+            )
+        )
+        commit_workflow(db)
+        return _proposal_response(_load_proposal(db, proposal.id))
+    if outcome == TopicProposalStatus.REJECTED:
         proposal.status = TopicProposalStatus.REJECTED
         proposal.decided_by_user_id = actor.id
         proposal.decided_at = now
@@ -712,6 +754,198 @@ def decide_topic_proposal(
                     is_read=False,
                 )
             )
+    commit_workflow(db)
+    return _proposal_response(_load_proposal(db, proposal.id))
+
+
+def update_topic_proposal(
+    db: Session,
+    actor: User,
+    proposal_id: int,
+    data: TopicProposalUpdate,
+) -> TopicProposalResponse:
+    """Update editable fields of a student's proposal while changes are requested."""
+    if actor.student is None:
+        raise HTTPException(status_code=409, detail="Student profile is required")
+    reference = _load_proposal(db, proposal_id)
+    if reference.student_id != actor.student.id:
+        raise HTTPException(status_code=403, detail="Only the proposal author can edit it")
+    teacher_ids = (
+        [data.preferred_supervisor_id]
+        if "preferred_supervisor_id" in data.model_fields_set
+        and data.preferred_supervisor_id is not None
+        else []
+    )
+    lock_participants(db, actor, student_ids=[reference.student_id], teacher_ids=teacher_ids)
+    proposal = db.scalar(
+        select(TopicProposal)
+        .where(TopicProposal.id == proposal_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if proposal is None:
+        raise HTTPException(status_code=404, detail="Topic proposal not found")
+    if proposal.student_id != actor.student.id:
+        raise HTTPException(status_code=403, detail="Only the proposal author can edit it")
+    if proposal.status != TopicProposalStatus.CHANGES_REQUESTED:
+        raise HTTPException(
+            status_code=409,
+            detail="Topic proposal can only be edited when changes are requested",
+        )
+    if "max_students" in data.model_fields_set and data.max_students is not None:
+        invitations = list(
+            db.scalars(
+                select(TopicProposalInvitation)
+                .where(TopicProposalInvitation.proposal_id == proposal.id)
+                .order_by(TopicProposalInvitation.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+        accepted_count = sum(
+            1 for invite in invitations if invite.status == TopicProposalInvitationStatus.ACCEPTED
+        )
+        if data.max_students < 1 + accepted_count:
+            raise HTTPException(
+                status_code=409,
+                detail="Topic capacity cannot be less than confirmed team size",
+            )
+    if (
+        "preferred_supervisor_id" in data.model_fields_set
+        and data.preferred_supervisor_id is not None
+    ):
+        _validate_preferred_supervisor(
+            db, data.preferred_supervisor_id, proposal.department_id, proposal.program_code
+        )
+    for field_name in data.model_fields_set:
+        setattr(proposal, field_name, getattr(data, field_name))
+    commit_workflow(db)
+    return _proposal_response(_load_proposal(db, proposal.id))
+
+
+def resubmit_topic_proposal(
+    db: Session,
+    actor: User,
+    proposal_id: int,
+) -> TopicProposalResponse:
+    """Resubmit a revised proposal to department review and notify heads and confirmed teammates."""
+    if actor.student is None:
+        raise HTTPException(status_code=409, detail="Student profile is required")
+    reference = _load_proposal(db, proposal_id)
+    if reference.student_id != actor.student.id:
+        raise HTTPException(status_code=403, detail="Only the proposal author can submit it")
+    invited_student_ids = [invite.student_id for invite in reference.invitations]
+    teacher_ids = (
+        [reference.preferred_supervisor_id]
+        if reference.preferred_supervisor_id is not None
+        else []
+    )
+    lock_participants(
+        db,
+        actor,
+        student_ids=[reference.student_id, *invited_student_ids],
+        teacher_ids=teacher_ids,
+    )
+    period = db.scalar(
+        select(AcademicPeriod)
+        .where(AcademicPeriod.id == reference.period_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    if period is None:
+        raise HTTPException(status_code=404, detail="Academic period not found")
+    if period.status != PeriodStatus.OPEN:
+        raise HTTPException(status_code=409, detail="Topic proposals are closed for this period")
+    proposal = db.scalar(
+        select(TopicProposal)
+        .where(TopicProposal.id == proposal_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if proposal is None:
+        raise HTTPException(status_code=404, detail="Topic proposal not found")
+    if proposal.student_id != actor.student.id:
+        raise HTTPException(status_code=403, detail="Only the proposal author can submit it")
+    if proposal.status != TopicProposalStatus.CHANGES_REQUESTED:
+        raise HTTPException(
+            status_code=409,
+            detail="Only proposals with requested changes can be resubmitted",
+        )
+    invitations = list(
+        db.scalars(
+            select(TopicProposalInvitation)
+            .where(TopicProposalInvitation.proposal_id == proposal.id)
+            .order_by(TopicProposalInvitation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    if (
+        db.scalar(
+            select(Assignment.id).where(
+                Assignment.student_id == proposal.student_id,
+                Assignment.status == AssignmentStatus.ACTIVE,
+            )
+        )
+        is not None
+    ):
+        raise HTTPException(status_code=409, detail="Student already has an active assignment")
+    accepted_invitations = [
+        invite for invite in invitations if invite.status == TopicProposalInvitationStatus.ACCEPTED
+    ]
+    if proposal.max_students < 1 + len(accepted_invitations):
+        raise HTTPException(
+            status_code=409,
+            detail="Topic capacity cannot be less than confirmed team size",
+        )
+    now = workflow_now(db)
+    proposal.status = TopicProposalStatus.PENDING
+    proposal.decided_by_user_id = None
+    proposal.decided_at = None
+    proposal.history.append(
+        TopicProposalHistory(
+            action="resubmitted",
+            changed_by_user_id=actor.id,
+            comment="Предложение отправлено повторно после доработки",
+        )
+    )
+    student_name = _full_name(proposal.student.user)
+    head_user_ids = db.scalars(
+        select(Teacher.user_id)
+        .join(User, User.id == Teacher.user_id)
+        .where(
+            Teacher.department_id == proposal.department_id,
+            User.role == UserRole.ZAVKAF,
+            User.is_active.is_(True),
+        )
+    )
+    for user_id in head_user_ids:
+        db.add(
+            Notification(
+                user_id=user_id,
+                kind=NotificationKind.TOPIC_PROPOSAL_SUBMITTED,
+                title="Повторно отправлено предложение темы",
+                body=f"Студент {student_name} доработал и повторно отправил тему «{proposal.title}».",
+                payload={"proposal_id": proposal.id},
+                created_at=now,
+                is_read=False,
+            )
+        )
+    for invite in accepted_invitations:
+        db.add(
+            Notification(
+                user_id=invite.student.user_id,
+                kind=NotificationKind.TOPIC_PROPOSAL_SUBMITTED,
+                title="Обновлена формулировка предложенной темы",
+                body=(
+                    f"Студент {student_name} обновил формулировку темы «{proposal.title}» "
+                    "и повторно отправил её на рассмотрение."
+                ),
+                payload={"proposal_id": proposal.id},
+                created_at=now,
+                is_read=False,
+            )
+        )
     commit_workflow(db)
     return _proposal_response(_load_proposal(db, proposal.id))
 

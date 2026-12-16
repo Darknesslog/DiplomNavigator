@@ -14,6 +14,7 @@ from backend.app.schemas.topic_proposal import (
     TopicProposalOptions,
     TopicProposalResponse,
     TopicProposalSupervisorOption,
+    TopicProposalUpdate,
 )
 from backend.app.services.topic_proposals import (
     create_topic_proposal,
@@ -21,9 +22,11 @@ from backend.app.services.topic_proposals import (
     list_topic_proposals,
     my_topic_proposals,
     respond_to_topic_proposal_invitation,
+    resubmit_topic_proposal,
     topic_proposal_invitations,
     topic_proposal_options,
     topic_proposal_supervisors,
+    update_topic_proposal,
 )
 
 router = APIRouter(prefix="/topic-proposals", tags=["topic proposals"])
@@ -96,6 +99,27 @@ def proposals_for_department(
     return list_topic_proposals(db, actor, proposal_status)
 
 
+@router.patch("/{proposal_id}", response_model=TopicProposalResponse)
+def update_proposal(
+    proposal_id: int,
+    data: TopicProposalUpdate,
+    db: DbSession,
+    actor: Student,
+) -> TopicProposalResponse:
+    """Edit a student topic proposal while it is returned for changes."""
+    return update_topic_proposal(db, actor, proposal_id, data)
+
+
+@router.post("/{proposal_id}/submit", response_model=TopicProposalResponse)
+def submit_proposal(
+    proposal_id: int,
+    db: DbSession,
+    actor: Student,
+) -> TopicProposalResponse:
+    """Resubmit a revised topic proposal for department review."""
+    return resubmit_topic_proposal(db, actor, proposal_id)
+
+
 @router.patch("/{proposal_id}/decision", response_model=TopicProposalResponse)
 def decide_proposal(
     proposal_id: int,
@@ -103,5 +127,5 @@ def decide_proposal(
     db: DbSession,
     actor: Manager,
 ) -> TopicProposalResponse:
-    """Approve into a published topic and assignments, or reject with a reason."""
+    """Approve into a published topic, request changes, or reject with a reason."""
     return decide_topic_proposal(db, actor, proposal_id, data)
