@@ -173,7 +173,9 @@ def test_timely_submission_does_not_create_deadline_signal(client, bearer, sessi
 
     response = client.post("/department/attention/reconcile", headers=bearer(2))
     assert response.status_code == 200, response.text
-    assert response.json() == []
+    signals = response.json()
+    assert [s for s in signals if s["kind"] == "deadline"] == []
+    assert [s["kind"] for s in signals] == ["supervisor_deadline"]
 
 
 def test_deadline_history_keeps_original_due_date_after_schedule_change(
