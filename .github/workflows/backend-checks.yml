@@ -3,7 +3,14 @@ name: Backend checks
 on:
   pull_request:
   push:
-    branches: ["review/**"]
+    branches:
+      - "review/**"
+      - "fullstack/frontend-backend-integration"
+      - "demo/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -24,6 +31,10 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - name: Build pilot stand bundle
+        env:
+          VITE_STAND_ENABLED: "true"
+        run: npm run build
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -50,3 +61,87 @@ jobs:
       - name: Clean up test database
         if: always()
         run: docker compose -p diplomnavigator-ci-tests -f docker-compose.test.yml down --volumes
+  pilot-stand-smoke:
+    runs-on: ubuntu-latest
+    needs: [backend]
+    env:
+      CI_SEED_PASSWORD: CiRehearsalSeedPass2026!
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare temporary CI rehearsal env
+        run: |
+          cp .env.rehearsal.example .env.rehearsal
+          sed -i \
+            -e "s|replace_with_url_safe_password|ci_rehearsal_pg_pass_2026|g" \
+            -e "s|replace_with_random_secret|ci-rehearsal-secret-key-not-for-production-32bytes|g" \
+            -e "s|replace_with_demo_password|${CI_SEED_PASSWORD}|g" \
+            -e "s|replace_with_random_operator_key|ci-rehearsal-operator-key-2026|g" \
+            .env.rehearsal
+      - name: Start rehearsal compose stack
+        run: |
+          docker compose -p diplomnavigator-ci-rehearsal -f docker-compose.rehearsal.yml --env-file .env.rehearsal up -d --build --wait
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Rehearsal app did not become ready in time" >&2
+              docker compose -p diplomnavigator-ci-rehearsal -f docker-compose.rehearsal.yml --env-file .env.rehearsal logs --tail=100 app
+              exit 1
+            fi
+            sleep 1
+          done
+      - name: Run migrations and seed in rehearsal container
+        run: |
+          docker compose -p diplomnavigator-ci-rehearsal -f docker-compose.rehearsal.yml --env-file .env.rehearsal exec -T app alembic upgrade head
+          docker compose -p diplomnavigator-ci-rehearsal -f docker-compose.rehearsal.yml --env-file .env.rehearsal exec -T app python -m backend.scripts.seed
+      - name: Verify health, login, and head dashboard
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          base_url = "http://127.0.0.1:18000"
+
+          with urllib.request.urlopen(f"{base_url}/health", timeout=10) as resp:
+              assert resp.status == 200, f"Unexpected /health status: {resp.status}"
+              health = json.loads(resp.read().decode("utf-8"))
+              assert health.get("status") == "ok", f"Unexpected health status: {health}"
+              assert health.get("environment") == "rehearsal", f"Unexpected environment: {health}"
+
+          login_payload = urllib.parse.urlencode(
+              {
+                  "username": "dmitry_sokolov@example.com",
+                  "password": os.environ["CI_SEED_PASSWORD"],
+              }
+          ).encode("utf-8")
+          login_req = urllib.request.Request(
+              f"{base_url}/auth/login",
+              data=login_payload,
+              headers={"Content-Type": "application/x-www-form-urlencoded"},
+              method="POST",
+          )
+          with urllib.request.urlopen(login_req, timeout=10) as resp:
+              assert resp.status == 200, f"Unexpected /auth/login status: {resp.status}"
+              token = json.loads(resp.read().decode("utf-8")).get("access_token")
+              assert token, "Missing access_token in /auth/login response"
+
+          head_req = urllib.request.Request(
+              f"{base_url}/dashboard/head",
+              headers={"Authorization": f"Bearer {token}"},
+              method="GET",
+          )
+          with urllib.request.urlopen(head_req, timeout=10) as resp:
+              assert resp.status == 200, f"Unexpected /dashboard/head status: {resp.status}"
+
+          print("Pilot stand smoke checks passed: /health, /auth/login, /dashboard/head")
+          PY
+      - name: Clean up rehearsal stack and temporary env
+        if: always()
+        run: |
+          if [ -f .env.rehearsal ]; then
+            docker compose -p diplomnavigator-ci-rehearsal -f docker-compose.rehearsal.yml --env-file .env.rehearsal down --volumes || true
+          fi
+          rm -f .env.rehearsal
