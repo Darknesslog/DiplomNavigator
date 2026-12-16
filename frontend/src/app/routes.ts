@@ -4,7 +4,7 @@ type AppRole = UserProfile['role'];
 type PageByRole = {
   student: 'catalog' | 'applications' | 'my-work' | 'stages' | 'notifications' | 'support' | 'settings';
   nauchruk: 'dashboard' | 'applications' | 'students' | 'reports' | 'notifications' | 'help' | 'settings';
-  zavkaf: 'dashboard' | 'applications' | 'supervisors' | 'reports' | 'settings';
+  zavkaf: | 'dashboard' | 'applications' | 'application-details'  | 'application-decision' | 'supervisors' | 'topics' | 'reports' | 'docs' | 'help' | 'settings';
   admin: 'settings';
 };
 type Page = PageByRole[AppRole];
@@ -28,11 +28,16 @@ export const APP_ROUTES: { [Role in AppRole]: Record<PageByRole[Role], string> }
     help: '/supervisor/help',
     settings: '/supervisor/settings',
   },
-  zavkaf: {
+zavkaf: {
     dashboard: '/department/dashboard',
     applications: '/department/applications',
+    'application-details': '/department/applications/details',
+    'application-decision': '/department/applications/decision',
     supervisors: '/department/supervisors',
+    topics: '/department/topics',
     reports: '/department/reports',
+    docs: '/department/docs',
+    help: '/department/help',
     settings: '/department/settings',
   },
   admin: {
