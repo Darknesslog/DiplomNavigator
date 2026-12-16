@@ -168,7 +168,7 @@ def test_manual_assignment_rules(client, bearer, sessions, case, actor, expected
         (AssignmentStage.UNDER_REVIEW, 80, 200, 80, AssignmentStatus.ACTIVE),
         (AssignmentStage.ADMITTED_TO_DEFENSE, 12, 200, 100, AssignmentStatus.ACTIVE),
         (AssignmentStage.DEFENDED, 100, 200, 100, AssignmentStatus.COMPLETED),
-        (AssignmentStage.DEFENDED, 99, 422, 0, AssignmentStatus.ACTIVE),
+        (AssignmentStage.DEFENDED, 99, 422, 100, AssignmentStatus.ACTIVE),
         (AssignmentStage.IN_PROGRESS, -1, 422, 0, AssignmentStatus.ACTIVE),
         (AssignmentStage.IN_PROGRESS, 101, 422, 0, AssignmentStatus.ACTIVE),
         ("unknown", 50, 422, 0, AssignmentStatus.ACTIVE),
@@ -178,6 +178,13 @@ def test_progress_contract_and_persistence(
     client, bearer, sessions, stage, percent, expected, result_percent, result_status
 ):
     approve(client, bearer)
+    if stage == AssignmentStage.DEFENDED:
+        admit = client.patch(
+            "/works/1/progress",
+            json={"current_stage": AssignmentStage.ADMITTED_TO_DEFENSE, "progress_percent": 100},
+            headers=bearer(4),
+        )
+        assert admit.status_code == 200, admit.text
     response = client.patch(
         "/works/1/progress",
         json={"current_stage": stage, "progress_percent": percent},
@@ -294,6 +301,12 @@ def test_database_guards_rollback_conflicting_writes(sessions, constraint):
 
 def test_completed_topic_stays_unavailable_to_other_students(client, bearer, sessions):
     approve(client, bearer)
+    admit = client.patch(
+        "/works/1/progress",
+        headers=bearer(4),
+        json={"current_stage": AssignmentStage.ADMITTED_TO_DEFENSE, "progress_percent": 100},
+    )
+    assert admit.status_code == 200, admit.text
     response = client.patch(
         "/works/1/progress",
         headers=bearer(4),
