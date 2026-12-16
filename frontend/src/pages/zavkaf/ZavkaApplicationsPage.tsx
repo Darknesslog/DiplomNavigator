@@ -1,401 +1,186 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Eye,
   RotateCcw,
   Search,
 } from 'lucide-react';
+import {
+  fetchDepartmentBookingRequests,
+  fetchDepartmentSupervisorsDirectory,
+  fetchDepartmentTopicProposals,
+} from '../../shared/api/department';
+import {
+  buildPageTokens,
+  buildSupervisorNameMap,
+  getRequestStatusBadgeClass,
+  mapBookingRequestToItem,
+  mapTopicProposalToItem,
+  type DepartmentRequestItem,
+  type DepartmentRequestStatus,
+  type DepartmentRequestType,
+} from './zavkafHelpers';
 import './ZavkaApplicationsPage.css';
 
-export type ApplicationStatusKey =
-  | 'approved'
-  | 'rework'
-  | 'rejected'
-  | 'pending'
-  | 'no_data';
-
-export interface ZavkaApplicationItem {
-  id: number;
-  numberCode: string;
-  studentId: number;
-  studentName: string;
-  studentFullName: string;
-  studentEmail: string;
-  studyForm: string;
-  group: string;
-  direction: string;
-  directionFull: string;
-  supervisorId: number | null;
-  supervisorName: string | null;
-  supervisorTitle: string | null;
-  supervisorLoad: string | null;
-  topicTitle: string;
-  topicOriginNote: string;
-  submittedDate: string;
-  deadlineDate: string;
-  stageLabel: string;
-  comment: string;
-  status: ApplicationStatusKey;
-  history: Array<{
-    id: string;
-    title: string;
-    timeLabel: string;
-    active?: boolean;
-  }>;
-}
-
 export interface ZavkaApplicationsPageProps {
-  applications?: ZavkaApplicationItem[];
-  totalStudentsCount?: number;
-  selectedApplicationId?: number | null;
-  onOpenDetails?: (application: ZavkaApplicationItem) => void;
-  onOpenUserProfile?: (payload: {
-    id: number;
-    role: 'student' | 'nauchruk';
-    name: string;
-  }) => void;
+  onOpenDetails: (type: DepartmentRequestType, id: number) => void;
+  onNavigate?: (page: string) => void;
 }
 
-export const INITIAL_ZAVKAF_APPLICATIONS: ZavkaApplicationItem[] = [
-  {
-    id: 412,
-    numberCode: '0412',
-    studentId: 101,
-    studentName: 'Иванова А. И.',
-    studentFullName: 'Иванова Анна Игоревна',
-    studentEmail: 'a.ivanova@university.ru',
-    studyForm: 'очная',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    directionFull: '09.03.04 «Программная инженерия»',
-    supervisorId: 201,
-    supervisorName: 'Петрова И. В.',
-    supervisorTitle: 'Петрова Ирина Владимировна',
-    supervisorLoad: 'Доцент, кандидат технических наук · Нагрузка: 4 из 6 студентов',
-    topicTitle:
-      'Разработка системы рекомендаций учебных материалов на основе анализа успеваемости и индивидуальных траекторий студентов',
-    topicOriginNote: 'Тема предложена студентом, ожидает утверждения кафедрой',
-    submittedDate: '12.05.2025',
-    deadlineDate: '19.05.2025',
-    stageLabel: 'Рассмотрение заведующим кафедрой',
-    comment: '—',
-    status: 'pending',
-    history: [
-      {
-        id: 'h1',
-        title: 'Ожидает решения заведующего',
-        timeLabel: 'Сегодня, 14.05.2025',
-        active: true,
-      },
-      {
-        id: 'h2',
-        title: 'Проверил секретарь',
-        timeLabel: '13.05.2025, 10:45',
-      },
-      {
-        id: 'h3',
-        title: 'Заявка подана студентом',
-        timeLabel: '12.05.2025, 16:20',
-      },
-    ],
-  },
-  {
-    id: 411,
-    numberCode: '0411',
-    studentId: 102,
-    studentName: 'Козлов Д. Э.',
-    studentFullName: 'Козлов Дмитрий Эдуардович',
-    studentEmail: 'd.kozlov@university.ru',
-    studyForm: 'очная',
-    group: 'ИС-22-1',
-    direction: '09.03.02',
-    directionFull: '09.03.02 «Информационные системы и технологии»',
-    supervisorId: 202,
-    supervisorName: 'Смирнова О. Г.',
-    supervisorTitle: 'Смирнова Ольга Геннадьевна',
-    supervisorLoad: 'Доцент, к.т.н. · Нагрузка: 5 из 6 студентов',
-    topicTitle:
-      'Проектирование сервиса для автоматизации заявок на темы выпускных квалификационных работ и учёта кафедральной отчётности',
-    topicOriginNote: 'Тема согласована с руководителем',
-    submittedDate: '11.05.2025',
-    deadlineDate: '18.05.2025',
-    stageLabel: 'Доработка формулировки темы',
-    comment: 'Уточнить перечень входных данных и ролей пользователей.',
-    status: 'rework',
-    history: [
-      {
-        id: 'h21',
-        title: 'Отправлена на доработку',
-        timeLabel: '12.05.2025, 11:10',
-        active: true,
-      },
-      {
-        id: 'h22',
-        title: 'Заявка подана студентом',
-        timeLabel: '11.05.2025, 15:00',
-      },
-    ],
-  },
-  {
-    id: 410,
-    numberCode: '0410',
-    studentId: 103,
-    studentName: 'Смирнова А. М.',
-    studentFullName: 'Смирнова Анна Михайловна',
-    studentEmail: 'a.smirnova@university.ru',
-    studyForm: 'очная',
-    group: 'ИС-22-1',
-    direction: '09.03.02',
-    directionFull: '09.03.02 «Информационные системы и технологии»',
-    supervisorId: 203,
-    supervisorName: 'Соколов П. Г.',
-    supervisorTitle: 'Соколов Павел Григорьевич',
-    supervisorLoad: 'Профессор, д.т.н. · Нагрузка: 6 из 6 студентов',
-    topicTitle:
-      'Анализ уязвимостей и разработка механизмов защиты персональных данных в распределённой информационной системе университета с учетом современных требований ИБ',
-    topicOriginNote: 'Требуется корректировка области исследования',
-    submittedDate: '10.05.2025',
-    deadlineDate: '17.05.2025',
-    stageLabel: 'Завершено отклонением',
-    comment: 'Тема не соответствует профилю выбранного научного руководителя.',
-    status: 'rejected',
-    history: [
-      {
-        id: 'h31',
-        title: 'Заявка отклонена',
-        timeLabel: '11.05.2025, 09:40',
-        active: true,
-      },
-      {
-        id: 'h32',
-        title: 'Заявка подана студентом',
-        timeLabel: '10.05.2025, 13:25',
-      },
-    ],
-  },
-  {
-    id: 409,
-    numberCode: '0409',
-    studentId: 104,
-    studentName: 'Петров С. В.',
-    studentFullName: 'Петров Сергей Викторович',
-    studentEmail: 's.petrov@university.ru',
-    studyForm: 'очная',
-    group: 'ПИ-22-2',
-    direction: '09.03.04',
-    directionFull: '09.03.04 «Программная инженерия»',
-    supervisorId: 204,
-    supervisorName: 'Васильев А. А.',
-    supervisorTitle: 'Васильев Алексей Александрович',
-    supervisorLoad: 'Старший преподаватель · Нагрузка: 3 из 5 студентов',
-    topicTitle:
-      'Разработка алгоритмов машинного обучения для прогнозирования оттока пользователей в SaaS-сервисах с анализом поведенческих паттернов',
-    topicOriginNote: 'Ожидает согласования кафедры',
-    submittedDate: '09.05.2025',
-    deadlineDate: '16.05.2025',
-    stageLabel: 'На согласовании',
-    comment: '—',
-    status: 'pending',
-    history: [
-      {
-        id: 'h41',
-        title: 'На согласовании у заведующего',
-        timeLabel: '10.05.2025, 12:00',
-        active: true,
-      },
-      {
-        id: 'h42',
-        title: 'Заявка подана студентом',
-        timeLabel: '09.05.2025, 17:15',
-      },
-    ],
-  },
-  {
-    id: 408,
-    numberCode: '0408',
-    studentId: 105,
-    studentName: 'Сидоров М. П.',
-    studentFullName: 'Сидоров Максим Павлович',
-    studentEmail: 'm.sidorov@university.ru',
-    studyForm: 'очная',
-    group: 'ИВТ-21-3',
-    direction: '09.03.04',
-    directionFull: '09.03.04 «Программная инженерия»',
-    supervisorId: null,
-    supervisorName: null,
-    supervisorTitle: null,
-    supervisorLoad: null,
-    topicTitle: 'Нет данных',
-    topicOriginNote: 'Тема и руководитель ещё не назначены',
-    submittedDate: '08.05.2025',
-    deadlineDate: '15.05.2025',
-    stageLabel: 'Ожидание данных от студента',
-    comment: '—',
-    status: 'no_data',
-    history: [
-      {
-        id: 'h51',
-        title: 'Создана карточка студента',
-        timeLabel: '08.05.2025, 10:00',
-        active: true,
-      },
-    ],
-  },
-  {
-    id: 407,
-    numberCode: '0407',
-    studentId: 106,
-    studentName: 'Кузнецова Е. А.',
-    studentFullName: 'Кузнецова Екатерина Андреевна',
-    studentEmail: 'e.kuznetsova@university.ru',
-    studyForm: 'очная',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    directionFull: '09.03.04 «Программная инженерия»',
-    supervisorId: 205,
-    supervisorName: 'Михайлов Д. О.',
-    supervisorTitle: 'Михайлов Денис Олегович',
-    supervisorLoad: 'Доцент, к.т.н. · Нагрузка: 4 из 6 студентов',
-    topicTitle:
-      'Оптимизация производительности баз данных NoSQL в высоконагруженных системах электронного обучения и аналитики',
-    topicOriginNote: 'Тема утверждена приказом по кафедре',
-    submittedDate: '07.05.2025',
-    deadlineDate: '14.05.2025',
-    stageLabel: 'Тема утверждена',
-    comment: 'Согласовано без замечаний.',
-    status: 'approved',
-    history: [
-      {
-        id: 'h61',
-        title: 'Тема утверждена',
-        timeLabel: '08.05.2025, 14:30',
-        active: true,
-      },
-      {
-        id: 'h62',
-        title: 'Заявка подана студентом',
-        timeLabel: '07.05.2025, 11:20',
-      },
-    ],
-  },
-  {
-    id: 406,
-    numberCode: '0406',
-    studentId: 107,
-    studentName: 'Морозов В. Д.',
-    studentFullName: 'Морозов Виктор Дмитриевич',
-    studentEmail: 'v.morozov@university.ru',
-    studyForm: 'очная',
-    group: 'ИС-22-1',
-    direction: '09.03.02',
-    directionFull: '09.03.02 «Информационные системы и технологии»',
-    supervisorId: 206,
-    supervisorName: 'Григорьев К. И.',
-    supervisorTitle: 'Григорьев Кирилл Игоревич',
-    supervisorLoad: 'Доцент, к.т.н. · Нагрузка: 5 из 6 студентов',
-    topicTitle:
-      'Интеграция микросервисной архитектуры в существующие корпоративные ERP-системы среднего масштаба с обеспечением отказоустойчивости',
-    topicOriginNote: 'Требуется уточнить метрики оценки',
-    submittedDate: '06.05.2025',
-    deadlineDate: '13.05.2025',
-    stageLabel: 'На доработке',
-    comment: 'Добавить схему взаимодействия сервисов при сбое брокера сообщений.',
-    status: 'rework',
-    history: [
-      {
-        id: 'h71',
-        title: 'Отправлена на доработку',
-        timeLabel: '07.05.2025, 16:05',
-        active: true,
-      },
-      {
-        id: 'h72',
-        title: 'Заявка подана студентом',
-        timeLabel: '06.05.2025, 12:50',
-      },
-    ],
-  },
-];
+type SortField =
+  | 'studentName'
+  | 'group'
+  | 'supervisorName'
+  | 'topicTitle'
+  | 'createdAt'
+  | 'status';
 
-const STATUS_BADGES: Record<
-  ApplicationStatusKey,
-  { label: string; className: string }
-> = {
-  approved: {
-    label: 'Тема утверждена',
-    className: 'app-badge--approved',
-  },
-  rework: {
-    label: 'На доработке',
-    className: 'app-badge--rework',
-  },
-  rejected: {
-    label: 'Отклонена',
-    className: 'app-badge--rejected',
-  },
-  pending: {
-    label: 'На согласовании',
-    className: 'app-badge--pending',
-  },
-  no_data: {
-    label: 'Нет данных',
-    className: 'app-badge--nodata',
-  },
-};
-
-type SortField = 'studentName' | 'group' | 'direction' | 'supervisorName' | 'topicTitle' | 'submittedDate' | 'status';
+const PAGE_SIZE = 10;
 
 export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
-  applications = INITIAL_ZAVKAF_APPLICATIONS,
-  totalStudentsCount = 400,
-  selectedApplicationId = null,
   onOpenDetails,
-  onOpenUserProfile,
+  onNavigate,
 }) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeType: DepartmentRequestType =
+    searchParams.get('type') === 'proposal' ? 'proposal' : 'application';
+
+  const [applications, setApplications] = useState<DepartmentRequestItem[]>([]);
+  const [proposals, setProposals] = useState<DepartmentRequestItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
-  const [directionFilter, setDirectionFilter] = useState('all');
-  const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'date_desc'>('name_asc');
-  const [sortField, setSortField] = useState<SortField>('studentName');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [expandedIds, setExpandedIds] = useState<number[]>([410]);
-  const [checkedIds, setCheckedIds] = useState<number[]>([412, 411, 410, 409, 408, 407, 406]);
-  const [currentPage, setCurrentPage] = useState(50);
+  const [statusFilter, setStatusFilter] = useState<'all' | DepartmentRequestStatus>('all');
+  const [sortBy, setSortBy] = useState<'date_desc' | 'name_asc' | 'name_desc'>('date_desc');
+  const [sortField, setSortField] = useState<SortField>('createdAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const pageSize = 7;
-  const totalPages = 100;
+  const fetchAllData = useCallback(async () => {
+    const [bookingsRes, proposalsRes, supervisorsRes] =
+      await Promise.allSettled([
+        fetchDepartmentBookingRequests(),
+        fetchDepartmentTopicProposals(),
+        fetchDepartmentSupervisorsDirectory(),
+      ]);
 
-  const groupOptions = useMemo(
-    () => Array.from(new Set(applications.map((item) => item.group))),
-    [applications],
+    return { bookingsRes, proposalsRes, supervisorsRes };
+  }, []);
+
+  const applyAllData = useCallback(
+    (payload: Awaited<ReturnType<typeof fetchAllData>>) => {
+      const supervisorNames =
+        payload.supervisorsRes.status === 'fulfilled'
+          ? buildSupervisorNameMap(payload.supervisorsRes.value)
+          : new Map<number, string>();
+
+      const errors: string[] = [];
+
+      if (payload.bookingsRes.status === 'fulfilled') {
+        setApplications(
+          payload.bookingsRes.value.map((row) =>
+            mapBookingRequestToItem(row, supervisorNames),
+          ),
+        );
+      } else {
+        errors.push(
+          payload.bookingsRes.reason instanceof Error
+            ? payload.bookingsRes.reason.message
+            : 'Не удалось загрузить заявки на темы.',
+        );
+      }
+
+      if (payload.proposalsRes.status === 'fulfilled') {
+        setProposals(
+          payload.proposalsRes.value.map((row) => mapTopicProposalToItem(row)),
+        );
+      } else {
+        errors.push(
+          payload.proposalsRes.reason instanceof Error
+            ? payload.proposalsRes.reason.message
+            : 'Не удалось загрузить предложения тем.',
+        );
+      }
+
+      setLoadError(errors.length > 0 ? errors.join(' ') : null);
+    },
+    [],
   );
 
-  const directionOptions = useMemo(
-    () => Array.from(new Set(applications.map((item) => item.direction))),
-    [applications],
+  useEffect(() => {
+    let active = true;
+
+    void fetchAllData()
+      .then((payload) => {
+        if (!active) return;
+        applyAllData(payload);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchAllData, applyAllData]);
+
+  const handleRetry = async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    const payload = await fetchAllData();
+    applyAllData(payload);
+    setIsLoading(false);
+  };
+
+  const handleTabSwitch = (nextType: DepartmentRequestType) => {
+    setSearchParams({ type: nextType }, { replace: true });
+    setGroupFilter('all');
+    setStatusFilter('all');
+    setCurrentPage(1);
+  };
+
+  const currentItems = activeType === 'proposal' ? proposals : applications;
+
+  const groupOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(currentItems.map((item) => item.group).filter(Boolean)),
+      ).sort(),
+    [currentItems],
   );
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    const matched = applications.filter((item) => {
+    const matched = currentItems.filter((item) => {
       const matchesSearch =
         !q ||
         item.studentName.toLowerCase().includes(q) ||
         item.studentFullName.toLowerCase().includes(q) ||
         item.topicTitle.toLowerCase().includes(q) ||
-        (item.supervisorName?.toLowerCase().includes(q) ?? false);
+        item.numberCode.toLowerCase().includes(q) ||
+        (item.supervisorName?.toLowerCase().includes(q) ?? false) ||
+        (item.supervisorFullName?.toLowerCase().includes(q) ?? false);
 
       const matchesGroup = groupFilter === 'all' || item.group === groupFilter;
-      const matchesDirection =
-        directionFilter === 'all' || item.direction === directionFilter;
+      const matchesStatus =
+        statusFilter === 'all' || item.status === statusFilter;
 
-      return matchesSearch && matchesGroup && matchesDirection;
+      return matchesSearch && matchesGroup && matchesStatus;
     });
 
-    const sorted = [...matched].sort((a, b) => {
+    return [...matched].sort((a, b) => {
+      if (sortField === 'createdAt') {
+        const diff =
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return sortDir === 'asc' ? diff : -diff;
+      }
+
       const valA =
         sortField === 'supervisorName'
           ? a.supervisorName ?? 'яяя'
@@ -408,11 +193,24 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
       const cmp = valA.localeCompare(valB, 'ru', { numeric: true });
       return sortDir === 'asc' ? cmp : -cmp;
     });
+  }, [currentItems, search, groupFilter, statusFilter, sortField, sortDir]);
 
-    return sorted;
-  }, [applications, search, groupFilter, directionFilter, sortField, sortDir]);
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
 
-  const handleSortDropdownChange = (value: 'name_asc' | 'name_desc' | 'date_desc') => {
+  const visibleItems = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredList.slice(start, start + PAGE_SIZE);
+  }, [filteredList, safePage]);
+
+  const pageTokens = useMemo(
+    () => buildPageTokens(safePage, totalPages),
+    [safePage, totalPages],
+  );
+
+  const handleSortDropdownChange = (
+    value: 'date_desc' | 'name_asc' | 'name_desc',
+  ) => {
     setSortBy(value);
     if (value === 'name_asc') {
       setSortField('studentName');
@@ -421,9 +219,10 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
       setSortField('studentName');
       setSortDir('desc');
     } else {
-      setSortField('submittedDate');
+      setSortField('createdAt');
       setSortDir('desc');
     }
+    setCurrentPage(1);
   };
 
   const handleColumnSort = (field: SortField) => {
@@ -431,49 +230,97 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortDir('asc');
+      setSortDir(field === 'createdAt' ? 'desc' : 'asc');
     }
   };
 
-  const toggleExpand = (id: number) => {
-    setExpandedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const toggleCheck = (id: number) => {
-    setCheckedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+  const toggleExpand = (key: string) => {
+    setExpandedKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
     );
   };
 
   const handleReset = () => {
     setSearch('');
     setGroupFilter('all');
-    setDirectionFilter('all');
-    setSortBy('name_asc');
-    setSortField('studentName');
-    setSortDir('asc');
-    setCurrentPage(50);
+    setStatusFilter('all');
+    setSortBy('date_desc');
+    setSortField('createdAt');
+    setSortDir('desc');
+    setCurrentPage(1);
   };
 
   const renderSortIndicator = (field: SortField) => {
     if (sortField === field) {
-      return <span className="app-sort-arrow app-sort-arrow--active">{sortDir === 'asc' ? '↑' : '↓'}</span>;
+      return (
+        <span className="app-sort-arrow app-sort-arrow--active">
+          {sortDir === 'asc' ? '↑' : '↓'}
+        </span>
+      );
     }
     return <span className="app-sort-arrow">⇅</span>;
   };
 
-  const visibleItems = filteredList.slice(0, pageSize);
-
   return (
     <div className="app-page">
-      <div className="app-header">
-        <h1 className="app-title">Заявки</h1>
-        <p className="app-subtitle">
-          Заявки студентов на утверждение темы ВКР · всего {totalStudentsCount}
-        </p>
+      <div className="app-header app-header--row">
+        <div>
+          <h1 className="app-title">Заявки и предложения тем</h1>
+          <p className="app-subtitle">
+            {activeType === 'application'
+              ? `Заявки студентов на темы каталога · всего ${applications.length}`
+              : `Студенческие предложения собственных тем ВКР · всего ${proposals.length}`}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="app-open-btn"
+          disabled={isLoading}
+          onClick={() => void handleRetry()}
+        >
+          <RotateCcw size={14} />
+          <span>{isLoading ? 'Обновление...' : 'Обновить'}</span>
+        </button>
       </div>
+
+      <div className="app-segmented" role="tablist" aria-label="Тип обращений">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeType === 'application'}
+          className={`app-seg-btn ${
+            activeType === 'application' ? 'app-seg-btn--active' : ''
+          }`}
+          onClick={() => handleTabSwitch('application')}
+        >
+          Заявки на темы · {applications.length}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeType === 'proposal'}
+          className={`app-seg-btn ${
+            activeType === 'proposal' ? 'app-seg-btn--active' : ''
+          }`}
+          onClick={() => handleTabSwitch('proposal')}
+        >
+          Предложения тем · {proposals.length}
+        </button>
+      </div>
+
+      {loadError && (
+        <div className="app-error-banner" role="alert">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            className="app-retry-btn"
+            onClick={() => void handleRetry()}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
 
       <div className="app-filters">
         <div className="app-search-wrap">
@@ -481,9 +328,12 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
           <input
             type="search"
             className="app-search-input"
-            placeholder="Например, Иванова А. И."
+            placeholder="Поиск по студенту, руководителю, номеру или теме"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
           />
         </div>
 
@@ -491,7 +341,10 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
           aria-label="Группа"
           className="app-select"
           value={groupFilter}
-          onChange={(e) => setGroupFilter(e.target.value)}
+          onChange={(e) => {
+            setGroupFilter(e.target.value);
+            setCurrentPage(1);
+          }}
         >
           <option value="all">Группа: все</option>
           {groupOptions.map((grp) => (
@@ -502,17 +355,31 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
         </select>
 
         <select
-          aria-label="Направление"
+          aria-label="Статус"
           className="app-select"
-          value={directionFilter}
-          onChange={(e) => setDirectionFilter(e.target.value)}
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | DepartmentRequestStatus);
+            setCurrentPage(1);
+          }}
         >
-          <option value="all">Направление: все</option>
-          {directionOptions.map((dir) => (
-            <option key={dir} value={dir}>
-              Направление: {dir}
-            </option>
-          ))}
+          <option value="all">Статус: все</option>
+          <option value="pending">На рассмотрении</option>
+          {activeType === 'proposal' && (
+            <option value="changes_requested">На доработке</option>
+          )}
+          <option value="approved">
+            {activeType === 'proposal' ? 'Утверждено' : 'Одобрена'}
+          </option>
+          <option value="rejected">
+            {activeType === 'proposal' ? 'Отклонено' : 'Отклонена'}
+          </option>
+          {activeType === 'application' && (
+            <>
+              <option value="withdrawn">Отозвана</option>
+              <option value="expired">Просрочена</option>
+            </>
+          )}
         </select>
 
         <select
@@ -521,20 +388,16 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
           value={sortBy}
           onChange={(e) =>
             handleSortDropdownChange(
-              e.target.value as 'name_asc' | 'name_desc' | 'date_desc',
+              e.target.value as 'date_desc' | 'name_asc' | 'name_desc',
             )
           }
         >
+          <option value="date_desc">Сортировка: свежие сверху</option>
           <option value="name_asc">Сортировка: от А до Я</option>
           <option value="name_desc">Сортировка: от Я до А</option>
-          <option value="date_desc">Сортировка: по дате</option>
         </select>
 
-        <button
-          type="button"
-          className="app-reset-btn"
-          onClick={handleReset}
-        >
+        <button type="button" className="app-reset-btn" onClick={handleReset}>
           <RotateCcw size={15} />
           <span>Сбросить фильтры</span>
         </button>
@@ -569,19 +432,13 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                   <button
                     type="button"
                     className="app-th-btn"
-                    onClick={() => handleColumnSort('direction')}
-                  >
-                    <span>НАПР.</span>
-                    {renderSortIndicator('direction')}
-                  </button>
-                </th>
-                <th>
-                  <button
-                    type="button"
-                    className="app-th-btn"
                     onClick={() => handleColumnSort('supervisorName')}
                   >
-                    <span>РУКОВОДИТЕЛЬ</span>
+                    <span>
+                      {activeType === 'proposal'
+                        ? 'ЖЕЛАЕМЫЙ РУКОВОДИТЕЛЬ'
+                        : 'РУКОВОДИТЕЛЬ'}
+                    </span>
                     {renderSortIndicator('supervisorName')}
                   </button>
                 </th>
@@ -599,10 +456,10 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                   <button
                     type="button"
                     className="app-th-btn"
-                    onClick={() => handleColumnSort('submittedDate')}
+                    onClick={() => handleColumnSort('createdAt')}
                   >
                     <span>ДАТА</span>
-                    {renderSortIndicator('submittedDate')}
+                    {renderSortIndicator('createdAt')}
                   </button>
                 </th>
                 <th>
@@ -619,37 +476,40 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
               </tr>
             </thead>
             <tbody>
-              {visibleItems.length === 0 ? (
+              {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="app-empty-cell">
-                    Заявки по выбранным критериям не найдены
+                  <td colSpan={7} className="app-empty-cell">
+                    Загрузка данных...
+                  </td>
+                </tr>
+              ) : visibleItems.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="app-empty-cell">
+                    {currentItems.length === 0
+                      ? activeType === 'application'
+                        ? 'Заявок на темы кафедры пока нет'
+                        : 'Предложений тем от студентов пока нет'
+                      : 'Записи по выбранным фильтрам не найдены'}
                   </td>
                 </tr>
               ) : (
                 visibleItems.map((item) => {
-                  const isExpanded = expandedIds.includes(item.id);
-                  const isChecked = checkedIds.includes(item.id);
-                  const isSelected = selectedApplicationId === item.id;
-                  const badge = STATUS_BADGES[item.status];
+                  const rowKey = `${item.type}-${item.id}`;
+                  const isExpanded = expandedKeys.includes(rowKey);
+                  const badgeClass = getRequestStatusBadgeClass(
+                    item.status,
+                    'app-badge',
+                  );
                   const hasExpandableTopic = item.topicTitle.length > 56;
 
                   return (
-                    <tr
-                      key={item.id}
-                      className={isSelected ? 'app-row--selected' : ''}
-                    >
+                    <tr key={rowKey}>
                       <td className="app-student-cell">
-                        {onOpenUserProfile ? (
+                        {onNavigate ? (
                           <button
                             type="button"
                             className="app-student-btn"
-                            onClick={() =>
-                              onOpenUserProfile({
-                                id: item.studentId,
-                                role: 'student',
-                                name: item.studentFullName,
-                              })
-                            }
+                            onClick={() => onNavigate('supervisors')}
                           >
                             {item.studentName}
                           </button>
@@ -660,22 +520,19 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                         )}
                       </td>
                       <td className="app-muted">{item.group}</td>
-                      <td className="app-muted">{item.direction}</td>
                       <td>
-                        {item.supervisorName && item.supervisorId ? (
-                          <button
-                            type="button"
-                            className="app-link-btn"
-                            onClick={() =>
-                              onOpenUserProfile?.({
-                                id: item.supervisorId!,
-                                role: 'nauchruk',
-                                name: item.supervisorTitle ?? item.supervisorName!,
-                              })
-                            }
-                          >
-                            {item.supervisorName}
-                          </button>
+                        {item.supervisorName ? (
+                          onNavigate ? (
+                            <button
+                              type="button"
+                              className="app-link-btn"
+                              onClick={() => onNavigate('supervisors')}
+                            >
+                              {item.supervisorName}
+                            </button>
+                          ) : (
+                            item.supervisorName
+                          )
                         ) : (
                           <span className="app-muted">—</span>
                         )}
@@ -694,7 +551,7 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                           <button
                             type="button"
                             className="app-toggle-topic"
-                            onClick={() => toggleExpand(item.id)}
+                            onClick={() => toggleExpand(rowKey)}
                           >
                             {isExpanded ? 'Свернуть ∧' : 'Развернуть ∨'}
                           </button>
@@ -704,9 +561,9 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                         {item.submittedDate}
                       </td>
                       <td>
-                        <span className={`app-badge ${badge.className}`}>
+                        <span className={`app-badge ${badgeClass}`}>
                           <span className="app-badge-dot" />
-                          <span>{badge.label}</span>
+                          <span>{item.statusLabel}</span>
                         </span>
                       </td>
                       <td>
@@ -714,21 +571,10 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
                           <button
                             type="button"
                             className="app-open-btn"
-                            onClick={() => onOpenDetails?.(item)}
+                            onClick={() => onOpenDetails(item.type, item.id)}
                           >
                             <Eye size={14} />
                             <span>Открыть</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Выбрать заявку ${item.studentName}`}
-                            aria-pressed={isChecked}
-                            className={`app-check-btn ${
-                              isChecked ? 'app-check-btn--checked' : ''
-                            }`}
-                            onClick={() => toggleCheck(item.id)}
-                          >
-                            {isChecked && <Check size={14} strokeWidth={2.5} />}
                           </button>
                         </div>
                       </td>
@@ -740,82 +586,61 @@ export const ZavkaApplicationsPage: React.FC<ZavkaApplicationsPageProps> = ({
           </table>
         </div>
 
-        <div className="app-footer">
-          <div className="app-summary">
-            Показано {visibleItems.length} из {totalStudentsCount} студентов
+        {filteredList.length > 0 && (
+          <div className="app-footer">
+            <div className="app-summary">
+              Показано {visibleItems.length} из {filteredList.length} записей
+            </div>
+
+            {totalPages > 1 && (
+              <div
+                className="app-pagination"
+                aria-label="Навигация по страницам"
+              >
+                <button
+                  type="button"
+                  className="app-page-btn"
+                  aria-label="Предыдущая страница"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={15} />
+                </button>
+
+                {pageTokens.map((token, idx) =>
+                  typeof token === 'number' ? (
+                    <button
+                      key={token}
+                      type="button"
+                      className={`app-page-btn ${
+                        safePage === token ? 'app-page-btn--active' : ''
+                      }`}
+                      onClick={() => setCurrentPage(token)}
+                    >
+                      {token}
+                    </button>
+                  ) : (
+                    <span key={`${token}-${idx}`} className="app-page-dots">
+                      ...
+                    </span>
+                  ),
+                )}
+
+                <button
+                  type="button"
+                  className="app-page-btn"
+                  aria-label="Следующая страница"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
           </div>
-
-          <div className="app-pagination" aria-label="Навигация по страницам">
-            <button
-              type="button"
-              className="app-page-btn"
-              aria-label="Предыдущая страница"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft size={15} />
-            </button>
-
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === 1 ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(1)}
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === 2 ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(2)}
-            >
-              2
-            </button>
-
-            <span className="app-page-dots">...</span>
-
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === 49 ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(49)}
-            >
-              49
-            </button>
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === 50 ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(50)}
-            >
-              50
-            </button>
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === 51 ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(51)}
-            >
-              51
-            </button>
-
-            <span className="app-page-dots">...</span>
-
-            <button
-              type="button"
-              className={`app-page-btn ${currentPage === totalPages ? 'app-page-btn--active' : ''}`}
-              onClick={() => setCurrentPage(totalPages)}
-            >
-              {totalPages}
-            </button>
-
-            <button
-              type="button"
-              className="app-page-btn"
-              aria-label="Следующая страница"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              <ChevronRight size={15} />
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -1,250 +1,48 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   FileCheck2,
   Link2,
   RotateCcw,
   Search,
   UserCheck,
   Users,
-  XCircle,
 } from 'lucide-react';
-import { fetchZavkaStats } from '../../shared/api/stats';
-import type { ZavkaStats } from '../../shared/mocks/stats';
+import { fetchZavkaStats, type ZavkaStats } from '../../shared/api/stats';
+import {
+  fetchDepartmentAttention,
+  fetchDepartmentBookingRequests,
+  fetchDepartmentSupervisorsDirectory,
+  fetchDepartmentTopicProposals,
+  reconcileDepartmentAttention,
+  resolveDepartmentAttention,
+  type AttentionSignalResponse,
+} from '../../shared/api/department';
+import {
+  buildPageTokens,
+  buildSupervisorNameMap,
+  formatDateRu,
+  formatRelativeDateTimeRu,
+  getRequestStatusBadgeClass,
+  mapBookingRequestToItem,
+  mapTopicProposalToItem,
+  type DepartmentRequestItem,
+  type DepartmentRequestType,
+} from './zavkafHelpers';
 import './ZavkaDashboardPage.css';
-
-export type ZavkaApplicationStatus =
-  | 'approved'
-  | 'rework'
-  | 'pending'
-  | 'rejected'
-  | 'no_data';
-
-export interface ZavkaRecentApplication {
-  id: number;
-  studentId: number;
-  studentName: string;
-  group: string;
-  direction: string;
-  supervisorId: number | null;
-  supervisorName: string | null;
-  topicTitle: string;
-  status: ZavkaApplicationStatus;
-  createdAt: string;
-}
-
-export type DepartmentActivityType =
-  | 'approved'
-  | 'assigned'
-  | 'rejected'
-  | 'rework';
-
-export interface DepartmentActivityItem {
-  id: number;
-  title: string;
-  timestamp: string;
-  metaLabel: string;
-  metaValue: string;
-  type: DepartmentActivityType;
-}
 
 export interface ZavkaDashboardPageProps {
   onNavigate?: (page: string) => void;
-  onOpenUserProfile?: (user: {
-    id: number;
-    role: 'student' | 'nauchruk';
-    name: string;
-  }) => void;
+  onOpenRequest?: (type: DepartmentRequestType, id: number) => void;
 }
 
 const DELTA_STORAGE_KEY = 'diplom-navigator:zavkaf-stats-snapshot:v1';
 const PAGE_SIZE = 5;
-
-const INITIAL_APPLICATIONS: ZavkaRecentApplication[] = [
-  {
-    id: 101,
-    studentId: 11,
-    studentName: 'Иванова А. И.',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    supervisorId: 21,
-    supervisorName: 'Петрова И. В.',
-    topicTitle:
-      'Разработка системы рекомендаций учебных материалов и индивидуальных траекторий освоения дисциплин на основе анализа успеваемости студентов',
-    status: 'approved',
-    createdAt: '2026-12-13T10:45:00',
-  },
-  {
-    id: 102,
-    studentId: 12,
-    studentName: 'Козлов Д. Э.',
-    group: 'ИС-22-1',
-    direction: '09.03.02',
-    supervisorId: 22,
-    supervisorName: 'Смирнова О. Г.',
-    topicTitle:
-      'Проектирование сервиса для автоматизации учёта нагрузки преподавателей, согласования тем ВКР и формирования отчётности кафедры',
-    status: 'rework',
-    createdAt: '2026-12-12T16:20:00',
-  },
-  {
-    id: 103,
-    studentId: 13,
-    studentName: 'Орлова М. С.',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    supervisorId: 23,
-    supervisorName: 'Иванов С. С.',
-    topicTitle:
-      'Разработка веб-интерфейса для мониторинга этапов подготовки выпускных квалификационных работ и контроля дедлайнов в реальном времени',
-    status: 'pending',
-    createdAt: '2026-12-12T14:10:00',
-  },
-  {
-    id: 104,
-    studentId: 14,
-    studentName: 'Смирнова А. М.',
-    group: 'ИС-22-1',
-    direction: '09.03.02',
-    supervisorId: 24,
-    supervisorName: 'Соколов П. Г.',
-    topicTitle:
-      'Анализ уязвимостей и разработка защищённого модуля обмена файлами для корпоративных веб-приложений с разграничением прав доступа',
-    status: 'rejected',
-    createdAt: '2026-05-24T11:30:00',
-  },
-  {
-    id: 105,
-    studentId: 15,
-    studentName: 'Фёдоров И. К.',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    supervisorId: null,
-    supervisorName: null,
-    topicTitle: 'Нет данных',
-    status: 'no_data',
-    createdAt: '2026-05-20T09:00:00',
-  },
-  {
-    id: 106,
-    studentId: 16,
-    studentName: 'Волкова Е. П.',
-    group: 'ПИ-21-1',
-    direction: '09.03.04',
-    supervisorId: 21,
-    supervisorName: 'Петрова И. В.',
-    topicTitle:
-      'Интеллектуальный помощник для подбора научной литературы и проверки структуры разделов выпускной квалификационной работы',
-    status: 'approved',
-    createdAt: '2026-05-19T15:05:00',
-  },
-  {
-    id: 107,
-    studentId: 17,
-    studentName: 'Морозов А. Н.',
-    group: 'ИС-22-2',
-    direction: '09.03.02',
-    supervisorId: 22,
-    supervisorName: 'Смирнова О. Г.',
-    topicTitle:
-      'Платформа автоматизированного тестирования микросервисных API с визуализацией метрик отказоустойчивости и задержек',
-    status: 'pending',
-    createdAt: '2026-05-18T12:40:00',
-  },
-];
-
-const INITIAL_ACTIVITY: DepartmentActivityItem[] = [
-  {
-    id: 1,
-    title: 'Утверждена тема: Орлова М. С.',
-    timestamp: '2026-12-13T10:45:00',
-    metaLabel: 'Проверил',
-    metaValue: 'Сергей Николаевич',
-    type: 'approved',
-  },
-  {
-    id: 2,
-    title: 'Назначен руководитель: Козлов Д. Э.',
-    timestamp: '2026-12-12T16:20:00',
-    metaLabel: 'Руководитель',
-    metaValue: 'Смирнова О. Г.',
-    type: 'assigned',
-  },
-  {
-    id: 3,
-    title: 'Заявка отклонена: Смирнова А. М.',
-    timestamp: '2026-05-24T11:30:00',
-    metaLabel: 'Причина',
-    metaValue: 'Несоответствие теме',
-    type: 'rejected',
-  },
-  {
-    id: 4,
-    title: 'Отправлена на доработку: Иванова А. И.',
-    timestamp: '2026-05-23T09:15:00',
-    metaLabel: 'Комментарий',
-    metaValue: 'Уточнить методику',
-    type: 'rework',
-  },
-];
-
-const STATUS_META: Record<
-  ZavkaApplicationStatus,
-  { label: string; className: string }
-> = {
-  approved: { label: 'Тема утверждена', className: 'zk-status--approved' },
-  rework: { label: 'На доработке', className: 'zk-status--rework' },
-  pending: { label: 'На согласовании', className: 'zk-status--pending' },
-  rejected: { label: 'Отклонена', className: 'zk-status--rejected' },
-  no_data: { label: 'Нет данных', className: 'zk-status--nodata' },
-};
-
-const ACTIVITY_BADGE_META: Record<
-  DepartmentActivityType,
-  { label: string; className: string }
-> = {
-  approved: { label: 'УТВЕРЖДЕНА', className: 'zk-act-badge--approved' },
-  assigned: { label: 'НАЗНАЧЕН', className: 'zk-act-badge--assigned' },
-  rejected: { label: 'ОТКЛОНЕНА', className: 'zk-act-badge--rejected' },
-  rework: { label: 'ДОРАБОТКА', className: 'zk-act-badge--rework' },
-};
-
-function isSameCalendarDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
-function formatActivityDate(isoString: string, now: Date = new Date()): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const timePart = `${hours}:${minutes}`;
-
-  if (isSameCalendarDay(date, now)) {
-    return `Сегодня, ${timePart}`;
-  }
-
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (isSameCalendarDay(date, yesterday)) {
-    return `Вчера, ${timePart}`;
-  }
-
-  const dayAndMonth = date.toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-  });
-
-  return `${dayAndMonth}, ${timePart}`;
-}
 
 function readPreviousStatsSnapshot(): ZavkaStats | null {
   try {
@@ -301,30 +99,35 @@ function computeDeltas(
 
 export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
   onNavigate,
-  onOpenUserProfile,
+  onOpenRequest,
 }) => {
-  const [stats, setStats] = useState<ZavkaStats>({
-    totalStudents: 400,
-    totalSupervisors: 48,
-    inProgress: 276,
-    pendingApplications: 18,
-  });
+  const [stats, setStats] = useState<ZavkaStats | null>(null);
   const [deltas, setDeltas] = useState<Record<keyof ZavkaStats, number | null>>({
-    totalStudents: 5,
-    totalSupervisors: -2,
-    inProgress: 5,
-    pendingApplications: -2,
+    totalStudents: null,
+    totalSupervisors: null,
+    inProgress: null,
+    pendingApplications: null,
   });
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [requests, setRequests] = useState<DepartmentRequestItem[]>([]);
+  const [signals, setSignals] = useState<AttentionSignalResponse[]>([]);
 
-  const [applications] = useState<ZavkaRecentApplication[]>(INITIAL_APPLICATIONS);
-  const [activities] = useState<DepartmentActivityItem[]>(INITIAL_ACTIVITY);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isReconciling, setIsReconciling] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  const [signalsError, setSignalsError] = useState<string | null>(null);
+
+  const [resolvingSignalId, setResolvingSignalId] = useState<number | null>(null);
+  const [resolveComment, setResolveComment] = useState('');
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [isSubmittingResolve, setIsSubmittingResolve] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('all');
-  const [selectedDirection, setSelectedDirection] = useState('all');
+  const [selectedType, setSelectedType] = useState<'all' | DepartmentRequestType>('all');
   const [sortOrder, setSortOrder] = useState<'newest' | 'name_asc' | 'name_desc'>('newest');
-  const [expandedTopicIds, setExpandedTopicIds] = useState<number[]>([]);
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
 
   const applyStatsUpdate = useCallback((nextStats: ZavkaStats) => {
@@ -334,54 +137,184 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
     saveStatsSnapshot(nextStats);
   }, []);
 
-  const loadStatsFromBackend = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const apiStats = await fetchZavkaStats();
-      applyStatsUpdate(apiStats);
-    } catch {
-      // Если бэкенд недоступен на демо-стенде, сохраняем текущие показатели
-      // и сравниваем их с предыдущим снимком, если он был изменён.
-      const previous = readPreviousStatsSnapshot();
-      if (previous) {
-        setDeltas(computeDeltas(stats, previous));
-      }
-      saveStatsSnapshot(stats);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [applyStatsUpdate, stats]);
+  const fetchAllDashboardData = useCallback(async () => {
+    const [statsRes, bookingsRes, proposalsRes, supervisorsRes, attentionRes] =
+      await Promise.allSettled([
+        fetchZavkaStats(),
+        fetchDepartmentBookingRequests(),
+        fetchDepartmentTopicProposals(),
+        fetchDepartmentSupervisorsDirectory(),
+        fetchDepartmentAttention(true),
+      ]);
 
-  useEffect(() => {
-    void loadStatsFromBackend();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const supervisorNames =
+      supervisorsRes.status === 'fulfilled'
+        ? buildSupervisorNameMap(supervisorsRes.value)
+        : new Map<number, string>();
+
+    return {
+      statsRes,
+      bookingsRes,
+      proposalsRes,
+      attentionRes,
+      supervisorNames,
+    };
   }, []);
 
-  const groupOptions = useMemo(() => {
-    return Array.from(new Set(applications.map((item) => item.group)));
-  }, [applications]);
+  const applyDashboardPayload = useCallback(
+    (payload: Awaited<ReturnType<typeof fetchAllDashboardData>>) => {
+      if (payload.statsRes.status === 'fulfilled') {
+        applyStatsUpdate(payload.statsRes.value);
+        setStatsError(null);
+      } else {
+        setStatsError(
+          payload.statsRes.reason instanceof Error
+            ? payload.statsRes.reason.message
+            : 'Не удалось загрузить сводку по кафедре.',
+        );
+      }
 
-  const directionOptions = useMemo(() => {
-    return Array.from(new Set(applications.map((item) => item.direction)));
-  }, [applications]);
+      const combined: DepartmentRequestItem[] = [];
+      const reqErrors: string[] = [];
 
-  const filteredApplications = useMemo(() => {
+      if (payload.bookingsRes.status === 'fulfilled') {
+        combined.push(
+          ...payload.bookingsRes.value.map((row) =>
+            mapBookingRequestToItem(row, payload.supervisorNames),
+          ),
+        );
+      } else {
+        reqErrors.push(
+          payload.bookingsRes.reason instanceof Error
+            ? payload.bookingsRes.reason.message
+            : 'Не удалось загрузить заявки на темы.',
+        );
+      }
+
+      if (payload.proposalsRes.status === 'fulfilled') {
+        combined.push(
+          ...payload.proposalsRes.value.map((row) => mapTopicProposalToItem(row)),
+        );
+      } else {
+        reqErrors.push(
+          payload.proposalsRes.reason instanceof Error
+            ? payload.proposalsRes.reason.message
+            : 'Не удалось загрузить предложения тем.',
+        );
+      }
+
+      setRequests(combined);
+      setRequestsError(reqErrors.length > 0 ? reqErrors.join(' ') : null);
+
+      if (payload.attentionRes.status === 'fulfilled') {
+        setSignals(payload.attentionRes.value);
+        setSignalsError(null);
+      } else {
+        setSignalsError(
+          payload.attentionRes.reason instanceof Error
+            ? payload.attentionRes.reason.message
+            : 'Не удалось загрузить сигналы внимания кафедры.',
+        );
+      }
+    },
+    [applyStatsUpdate],
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    void fetchAllDashboardData()
+      .then((payload) => {
+        if (!active) return;
+        applyDashboardPayload(payload);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchAllDashboardData, applyDashboardPayload]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      const payload = await fetchAllDashboardData();
+      applyDashboardPayload(payload);
+    } finally {
+      setIsRefreshing(false);
+      setIsLoading(false);
+    }
+  };
+
+  const handleReconcileSignals = async () => {
+    setIsReconciling(true);
+    setSignalsError(null);
+    try {
+      await reconcileDepartmentAttention();
+      const updated = await fetchDepartmentAttention(true);
+      setSignals(updated);
+    } catch (error: unknown) {
+      setSignalsError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось пересчитать сигналы внимания.',
+      );
+    } finally {
+      setIsReconciling(false);
+    }
+  };
+
+  const handleSubmitResolve = async (signalId: number) => {
+    const trimmed = resolveComment.trim();
+    if (!trimmed) {
+      setResolveError('Укажите комментарий к закрытию инцидента.');
+      return;
+    }
+    setIsSubmittingResolve(true);
+    setResolveError(null);
+    try {
+      await resolveDepartmentAttention(signalId, trimmed);
+      const updated = await fetchDepartmentAttention(true);
+      setSignals(updated);
+      setResolvingSignalId(null);
+      setResolveComment('');
+    } catch (error: unknown) {
+      setResolveError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось закрыть сигнал внимания.',
+      );
+    } finally {
+      setIsSubmittingResolve(false);
+    }
+  };
+
+  const groupOptions = useMemo(
+    () => Array.from(new Set(requests.map((item) => item.group).filter(Boolean))).sort(),
+    [requests],
+  );
+
+  const filteredRequests = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
 
-    const list = applications.filter((item) => {
+    const list = requests.filter((item) => {
       const matchesSearch =
         !normalizedSearch ||
         item.studentName.toLowerCase().includes(normalizedSearch) ||
+        item.studentFullName.toLowerCase().includes(normalizedSearch) ||
         (item.supervisorName?.toLowerCase().includes(normalizedSearch) ?? false) ||
+        (item.supervisorFullName?.toLowerCase().includes(normalizedSearch) ?? false) ||
         item.topicTitle.toLowerCase().includes(normalizedSearch);
 
       const matchesGroup =
         selectedGroup === 'all' || item.group === selectedGroup;
 
-      const matchesDirection =
-        selectedDirection === 'all' || item.direction === selectedDirection;
+      const matchesType =
+        selectedType === 'all' || item.type === selectedType;
 
-      return matchesSearch && matchesGroup && matchesDirection;
+      return matchesSearch && matchesGroup && matchesType;
     });
 
     const sorted = [...list];
@@ -396,41 +329,33 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
     }
 
     return sorted;
-  }, [applications, searchQuery, selectedGroup, selectedDirection, sortOrder]);
+  }, [requests, searchQuery, selectedGroup, selectedType, sortOrder]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredApplications.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
 
-  const paginatedApplications = useMemo(() => {
+  const paginatedRequests = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE;
-    return filteredApplications.slice(start, start + PAGE_SIZE);
-  }, [filteredApplications, safePage]);
+    return filteredRequests.slice(start, start + PAGE_SIZE);
+  }, [filteredRequests, safePage]);
 
-  const toggleTopicExpand = (id: number) => {
-    setExpandedTopicIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+  const pageNumbers = useMemo(
+    () => buildPageTokens(safePage, totalPages),
+    [safePage, totalPages],
+  );
+
+  const toggleTopicExpand = (key: string) => {
+    setExpandedKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
     );
   };
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setSelectedGroup('all');
-    setSelectedDirection('all');
+    setSelectedType('all');
     setSortOrder('newest');
     setCurrentPage(1);
-  };
-
-  const handleUserLinkClick = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    payload: { id: number; role: 'student' | 'nauchruk'; name: string },
-  ) => {
-    if (onOpenUserProfile) {
-      e.preventDefault();
-      onOpenUserProfile(payload);
-    } else if (onNavigate) {
-      e.preventDefault();
-      onNavigate(payload.role === 'student' ? 'supervisors' : 'supervisors');
-    }
   };
 
   const renderDeltaBadge = (delta: number | null) => {
@@ -448,49 +373,34 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
   const kpiCards: Array<{
     key: keyof ZavkaStats;
     title: string;
-    value: number;
+    value: number | null;
     Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   }> = [
     {
       key: 'totalStudents',
       title: 'Студенты',
-      value: stats.totalStudents,
+      value: stats?.totalStudents ?? null,
       Icon: Users,
     },
     {
       key: 'totalSupervisors',
       title: 'Руководители',
-      value: stats.totalSupervisors,
+      value: stats?.totalSupervisors ?? null,
       Icon: UserCheck,
     },
     {
       key: 'inProgress',
-      title: 'Утверждённые темы',
-      value: stats.inProgress,
+      title: 'Активные закрепления',
+      value: stats?.inProgress ?? null,
       Icon: Link2,
     },
     {
       key: 'pendingApplications',
       title: 'Заявки на рассмотрении',
-      value: stats.pendingApplications,
+      value: stats?.pendingApplications ?? null,
       Icon: FileCheck2,
     },
   ];
-
-  const pageNumbers = useMemo(() => {
-    if (totalPages <= 4) {
-      return Array.from({ length: totalPages }, (_, idx) => idx + 1);
-    }
-    if (safePage <= 2) {
-      return [1, 2, 'ellipsis-end' as const, totalPages];
-    }
-    if (safePage >= totalPages - 1) {
-      return [1, 'ellipsis-start' as const, totalPages - 1, totalPages];
-    }
-    return [1, safePage, 'ellipsis-end' as const, totalPages];
-  }, [safePage, totalPages]);
-
-  const nowDate = useMemo(() => new Date(), []);
 
   return (
     <div className="zk-dashboard">
@@ -499,19 +409,32 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
           <div>
             <h1 className="zk-page-title">Главная</h1>
             <p className="zk-page-subtitle">
-              Сводка по кафедре и последние заявки студентов
+              Сводка по кафедре, последние заявки студентов и сигналы внимания
             </p>
           </div>
           <button
             type="button"
             className="zk-refresh-btn"
-            onClick={() => void loadStatsFromBackend()}
-            disabled={isRefreshing}
+            onClick={() => void handleRefresh()}
+            disabled={isRefreshing || isLoading}
           >
             <RotateCcw size={14} />
-            <span>{isRefreshing ? 'Обновление...' : 'Обновить сводку'}</span>
+            <span>{isRefreshing || isLoading ? 'Обновление...' : 'Обновить сводку'}</span>
           </button>
         </div>
+
+        {statsError && (
+          <div className="zk-error-banner" role="alert">
+            <span>{statsError}</span>
+            <button
+              type="button"
+              className="zk-retry-btn"
+              onClick={() => void handleRefresh()}
+            >
+              Повторить
+            </button>
+          </div>
+        )}
 
         <div className="zk-kpi-grid">
           {kpiCards.map(({ key, title, value, Icon }) => (
@@ -523,7 +446,9 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
                 <span className="zk-kpi-title">{title}</span>
               </div>
               <div className="zk-kpi-value-row">
-                <strong className="zk-kpi-value">{value}</strong>
+                <strong className="zk-kpi-value">
+                  {value === null ? (isLoading ? '…' : '—') : value}
+                </strong>
                 {renderDeltaBadge(deltas[key])}
               </div>
             </article>
@@ -531,16 +456,40 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
         </div>
       </section>
 
-      <main className="zk-main-sections">
+      <div className="zk-main-sections">
         <section className="zk-card" aria-labelledby="zk-recent-apps-title">
-          <div className="zk-card-header">
-            <h2 id="zk-recent-apps-title" className="zk-section-title">
-              Последние заявки
-            </h2>
-            <p className="zk-section-subtitle">
-              Заявки, поданные студентами кафедры
-            </p>
+          <div className="zk-card-header zk-card-header--row">
+            <div>
+              <h2 id="zk-recent-apps-title" className="zk-section-title">
+                Последние заявки и предложения тем
+              </h2>
+              <p className="zk-section-subtitle">
+                Актуальные заявки на темы и студенческие предложения кафедры
+              </p>
+            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                className="zk-refresh-btn"
+                onClick={() => onNavigate('applications')}
+              >
+                Все заявки
+              </button>
+            )}
           </div>
+
+          {requestsError && (
+            <div className="zk-error-banner" role="alert">
+              <span>{requestsError}</span>
+              <button
+                type="button"
+                className="zk-retry-btn"
+                onClick={() => void handleRefresh()}
+              >
+                Повторить
+              </button>
+            </div>
+          )}
 
           <div className="zk-filters-bar">
             <div className="zk-search-box">
@@ -548,7 +497,7 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
               <input
                 type="search"
                 className="zk-search-input"
-                placeholder="Например, Иванова А. И."
+                placeholder="Поиск по студенту, руководителю или теме"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -575,20 +524,17 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
             </select>
 
             <select
-              aria-label="Направление"
+              aria-label="Тип обращения"
               className="zk-select"
-              value={selectedDirection}
+              value={selectedType}
               onChange={(e) => {
-                setSelectedDirection(e.target.value);
+                setSelectedType(e.target.value as 'all' | DepartmentRequestType);
                 setCurrentPage(1);
               }}
             >
-              <option value="all">Направление: все</option>
-              {directionOptions.map((dir) => (
-                <option key={dir} value={dir}>
-                  Направление: {dir}
-                </option>
-              ))}
+              <option value="all">Тип: все</option>
+              <option value="application">Заявки на темы</option>
+              <option value="proposal">Предложения тем</option>
             </select>
 
             <select
@@ -621,63 +567,76 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
             <table className="zk-table">
               <thead>
                 <tr>
-                  <th>ФИО СТУДЕНТА ↑</th>
-                  <th>ГРУППА ⇅</th>
-                  <th>НАПРАВЛЕНИЕ ⇅</th>
-                  <th>РУКОВОДИТЕЛЬ ⇅</th>
-                  <th>ТЕМА ВКР ⇅</th>
-                  <th>СТАТУС ⇅</th>
+                  <th>ФИО СТУДЕНТА</th>
+                  <th>ГРУППА</th>
+                  <th>ТИП</th>
+                  <th>РУКОВОДИТЕЛЬ</th>
+                  <th>ТЕМА ВКР</th>
+                  <th>СТАТУС</th>
+                  <th>ДЕЙСТВИЯ</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedApplications.length === 0 ? (
+                {isLoading ? (
                   <tr>
-                    <td colSpan={6} className="zk-empty-row">
-                      По заданным фильтрам заявок не найдено
+                    <td colSpan={7} className="zk-empty-row">
+                      Загрузка заявок...
+                    </td>
+                  </tr>
+                ) : paginatedRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="zk-empty-row">
+                      {requests.length === 0
+                        ? 'Заявок и предложений тем пока нет'
+                        : 'По заданным фильтрам заявок не найдено'}
                     </td>
                   </tr>
                 ) : (
-                  paginatedApplications.map((app) => {
-                    const isExpanded = expandedTopicIds.includes(app.id);
+                  paginatedRequests.map((app) => {
+                    const rowKey = `${app.type}-${app.id}`;
+                    const isExpanded = expandedKeys.includes(rowKey);
                     const hasLongTopic = app.topicTitle.length > 48;
-                    const statusInfo = STATUS_META[app.status];
+                    const badgeClass = getRequestStatusBadgeClass(
+                      app.status,
+                      'zk-status',
+                    );
                     const rowActiveClass =
                       app.status === 'pending' ? 'zk-row--active' : '';
 
                     return (
-                      <tr key={app.id} className={rowActiveClass}>
+                      <tr key={rowKey} className={rowActiveClass}>
                         <td>
-                          <a
-                            href={`#student-${app.studentId}`}
-                            className="zk-person-link"
-                            onClick={(e) =>
-                              handleUserLinkClick(e, {
-                                id: app.studentId,
-                                role: 'student',
-                                name: app.studentName,
-                              })
-                            }
-                          >
-                            {app.studentName}
-                          </a>
+                          {onNavigate ? (
+                            <button
+                              type="button"
+                              className="zk-person-link zk-inline-link-btn"
+                              onClick={() => onNavigate('supervisors')}
+                            >
+                              {app.studentName}
+                            </button>
+                          ) : (
+                            app.studentName
+                          )}
                         </td>
                         <td className="zk-muted-cell">{app.group}</td>
-                        <td className="zk-muted-cell">{app.direction}</td>
+                        <td className="zk-muted-cell">
+                          {app.type === 'application'
+                            ? 'Заявка'
+                            : 'Предложение'}
+                        </td>
                         <td>
-                          {app.supervisorName && app.supervisorId ? (
-                            <a
-                              href={`#supervisor-${app.supervisorId}`}
-                              className="zk-person-link"
-                              onClick={(e) =>
-                                handleUserLinkClick(e, {
-                                  id: app.supervisorId!,
-                                  role: 'nauchruk',
-                                  name: app.supervisorName!,
-                                })
-                              }
-                            >
-                              {app.supervisorName}
-                            </a>
+                          {app.supervisorName ? (
+                            onNavigate ? (
+                              <button
+                                type="button"
+                                className="zk-person-link zk-inline-link-btn"
+                                onClick={() => onNavigate('supervisors')}
+                              >
+                                {app.supervisorName}
+                              </button>
+                            ) : (
+                              app.supervisorName
+                            )
                           ) : (
                             <span className="zk-muted-cell">—</span>
                           )}
@@ -694,17 +653,33 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
                             <button
                               type="button"
                               className="zk-expand-btn"
-                              onClick={() => toggleTopicExpand(app.id)}
+                              onClick={() => toggleTopicExpand(rowKey)}
                             >
                               {isExpanded ? 'Свернуть ∧' : 'Развернуть ∨'}
                             </button>
                           )}
                         </td>
                         <td>
-                          <span className={`zk-status-badge ${statusInfo.className}`}>
+                          <span className={`zk-status-badge ${badgeClass}`}>
                             <span className="zk-status-dot" />
-                            <span>{statusInfo.label}</span>
+                            <span>{app.statusLabel}</span>
                           </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="zk-open-mini-btn"
+                            onClick={() => {
+                              if (onOpenRequest) {
+                                onOpenRequest(app.type, app.id);
+                              } else {
+                                onNavigate?.('applications');
+                              }
+                            }}
+                          >
+                            <Eye size={13} />
+                            <span>Открыть</span>
+                          </button>
                         </td>
                       </tr>
                     );
@@ -714,96 +689,226 @@ export const ZavkaDashboardPage: React.FC<ZavkaDashboardPageProps> = ({
             </table>
           </div>
 
-          <div className="zk-pagination-bar">
-            <span className="zk-pagination-summary">
-              Показано {paginatedApplications.length} из{' '}
-              {filteredApplications.length === applications.length
-                ? stats.totalStudents
-                : filteredApplications.length}{' '}
-              студентов
-            </span>
+          {filteredRequests.length > 0 && (
+            <div className="zk-pagination-bar">
+              <span className="zk-pagination-summary">
+                Показано {paginatedRequests.length} из {filteredRequests.length}{' '}
+                записей
+              </span>
 
-            <div className="zk-pagination-controls" role="navigation" aria-label="Пагинация">
-              <button
-                type="button"
-                className="zk-page-btn"
-                aria-label="Предыдущая страница"
-                disabled={safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              {pageNumbers.map((token, index) =>
-                typeof token === 'number' ? (
+              {totalPages > 1 && (
+                <div
+                  className="zk-pagination-controls"
+                  role="navigation"
+                  aria-label="Пагинация"
+                >
                   <button
-                    key={token}
                     type="button"
-                    className={`zk-page-btn ${
-                      token === safePage ? 'zk-page-btn--active' : ''
-                    }`}
-                    onClick={() => setCurrentPage(token)}
+                    className="zk-page-btn"
+                    aria-label="Предыдущая страница"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   >
-                    {token}
+                    <ChevronLeft size={14} />
                   </button>
-                ) : (
-                  <span key={`${token}-${index}`} className="zk-page-ellipsis">
-                    …
-                  </span>
-                ),
-              )}
 
-              <button
-                type="button"
-                className="zk-page-btn"
-                aria-label="Следующая страница"
-                disabled={safePage >= totalPages}
-                onClick={() =>
-                  setCurrentPage((p) => Math.min(totalPages, p + 1))
-                }
-              >
-                <ChevronRight size={14} />
-              </button>
+                  {pageNumbers.map((token, index) =>
+                    typeof token === 'number' ? (
+                      <button
+                        key={token}
+                        type="button"
+                        className={`zk-page-btn ${
+                          token === safePage ? 'zk-page-btn--active' : ''
+                        }`}
+                        onClick={() => setCurrentPage(token)}
+                      >
+                        {token}
+                      </button>
+                    ) : (
+                      <span
+                        key={`${token}-${index}`}
+                        className="zk-page-ellipsis"
+                      >
+                        …
+                      </span>
+                    ),
+                  )}
+
+                  <button
+                    type="button"
+                    className="zk-page-btn"
+                    aria-label="Следующая страница"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </section>
 
         <section className="zk-card" aria-labelledby="zk-activity-title">
-          <div className="zk-card-header">
-            <h2 id="zk-activity-title" className="zk-section-title">
-              Активность кафедры
-            </h2>
+          <div className="zk-card-header zk-card-header--row">
+            <div>
+              <h2 id="zk-activity-title" className="zk-section-title">
+                Сигналы внимания и инциденты кафедры
+              </h2>
+              <p className="zk-section-subtitle">
+                Контроль сроков этапов ВКР и статуса инцидентов по данным кафедры
+              </p>
+            </div>
+            <div className="zk-header-actions">
+              <button
+                type="button"
+                className="zk-refresh-btn"
+                onClick={() => void handleReconcileSignals()}
+                disabled={isReconciling}
+              >
+                <RotateCcw size={14} />
+                <span>
+                  {isReconciling ? 'Пересчёт...' : 'Пересчитать сигналы'}
+                </span>
+              </button>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="zk-refresh-btn"
+                  onClick={() => onNavigate('supervisors')}
+                >
+                  К руководителям
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="zk-activity-list">
-            {activities.map((item) => {
-              const badge = ACTIVITY_BADGE_META[item.type];
-              return (
-                <article key={item.id} className="zk-activity-item">
-                  <div className="zk-activity-main">
-                    <div className="zk-activity-title">{item.title}</div>
-                    <div className="zk-activity-meta">
-                      <span>{formatActivityDate(item.timestamp, nowDate)}</span>
-                      <span className="zk-meta-sep">•</span>
-                      <span>
-                        {item.metaLabel}: {item.metaValue}
-                      </span>
+          {signalsError && (
+            <div className="zk-error-banner" role="alert">
+              <span>{signalsError}</span>
+              <button
+                type="button"
+                className="zk-retry-btn"
+                onClick={() => void handleRefresh()}
+              >
+                Повторить
+              </button>
+            </div>
+          )}
+
+          {isLoading ? (
+            <div className="zk-empty-row">Загрузка сигналов внимания...</div>
+          ) : signals.length === 0 ? (
+            <div className="zk-empty-row">
+              Сигналов внимания и открытых инцидентов по кафедре нет
+            </div>
+          ) : (
+            <div className="zk-activity-list">
+              {signals.map((signal) => {
+                const isResolved = signal.status === 'resolved';
+                const isResolving = resolvingSignalId === signal.id;
+
+                return (
+                  <article key={signal.id} className="zk-activity-item zk-activity-item--col">
+                    <div className="zk-activity-top">
+                      <div className="zk-activity-main">
+                        <div className="zk-activity-title">
+                          {signal.student_name} — {signal.stage_title}
+                        </div>
+                        <div className="zk-activity-meta">
+                          <span>{formatRelativeDateTimeRu(signal.triggered_at)}</span>
+                          <span className="zk-meta-sep">•</span>
+                          <span>Тема: {signal.topic_title}</span>
+                          <span className="zk-meta-sep">•</span>
+                          <span>Срок: {formatDateRu(signal.due_at)}</span>
+                          <span className="zk-meta-sep">•</span>
+                          <span>Причина: {signal.reason}</span>
+                        </div>
+                        {signal.resolution_comment && (
+                          <div className="zk-activity-resolution">
+                            Комментарий закрытия: {signal.resolution_comment}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="zk-activity-right">
+                        <span
+                          className={`zk-act-badge ${
+                            isResolved
+                              ? 'zk-act-badge--approved'
+                              : 'zk-act-badge--rejected'
+                          }`}
+                        >
+                          {isResolved ? (
+                            <CheckCircle2 size={12} />
+                          ) : (
+                            <AlertTriangle size={12} />
+                          )}
+                          <span>{isResolved ? 'РЕШЁН' : 'ТРЕБУЕТ ВНИМАНИЯ'}</span>
+                        </span>
+
+                        {!isResolved && !isResolving && (
+                          <button
+                            type="button"
+                            className="zk-open-mini-btn"
+                            onClick={() => {
+                              setResolvingSignalId(signal.id);
+                              setResolveComment('');
+                              setResolveError(null);
+                            }}
+                          >
+                            <Clock size={12} />
+                            <span>Закрыть</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <span className={`zk-act-badge ${badge.className}`}>
-                    {item.type === 'approved' && <CheckCircle2 size={12} />}
-                    {item.type === 'assigned' && <Clock size={12} />}
-                    {item.type === 'rejected' && <XCircle size={12} />}
-                    {item.type === 'rework' && <Clock size={12} />}
-                    <span>{badge.label}</span>
-                  </span>
-                </article>
-              );
-            })}
-          </div>
+                    {isResolving && (
+                      <div className="zk-resolve-box">
+                        <input
+                          type="text"
+                          className="zk-resolve-input"
+                          placeholder="Комментарий заведующего к закрытию инцидента..."
+                          value={resolveComment}
+                          onChange={(e) => setResolveComment(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="zk-retry-btn"
+                          disabled={isSubmittingResolve}
+                          onClick={() => void handleSubmitResolve(signal.id)}
+                        >
+                          {isSubmittingResolve ? 'Сохранение...' : 'Подтвердить'}
+                        </button>
+                        <button
+                          type="button"
+                          className="zk-refresh-btn"
+                          disabled={isSubmittingResolve}
+                          onClick={() => {
+                            setResolvingSignalId(null);
+                            setResolveComment('');
+                            setResolveError(null);
+                          }}
+                        >
+                          Отмена
+                        </button>
+                        {resolveError && (
+                          <span className="zk-inline-error" role="alert">
+                            {resolveError}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
-      </main>
+      </div>
     </div>
   );
 };
