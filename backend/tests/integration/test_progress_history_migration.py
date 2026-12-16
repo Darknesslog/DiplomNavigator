@@ -9,7 +9,35 @@ from alembic.config import Config
 from sqlalchemy import inspect
 
 from backend.app import config
-from backend.app.models import Assignment
+from backend.app.models import (
+    Assignment,
+    TopicProposal,
+    TopicProposalHistory,
+    TopicProposalStatus,
+)
+
+
+def test_topic_proposal_rework_values_fit_postgresql_schema(sessions):
+    with sessions() as db:
+        proposal = TopicProposal(
+            student_id=1,
+            period_id=1,
+            department_id=1,
+            title="Postgres rework check",
+            description="Verifies 17-char status and history actions.",
+            status=TopicProposalStatus.CHANGES_REQUESTED,
+        )
+        proposal.history.extend(
+            [
+                TopicProposalHistory(action="changes_requested", changed_by_user_id=2),
+                TopicProposalHistory(action="resubmitted", changed_by_user_id=3),
+            ]
+        )
+        db.add(proposal)
+        db.commit()
+        loaded = db.get(TopicProposal, proposal.id)
+        assert loaded.status == TopicProposalStatus.CHANGES_REQUESTED
+        assert [entry.action for entry in loaded.history] == ["changes_requested", "resubmitted"]
 
 
 def test_progress_history_migration_preserves_existing_assignments(

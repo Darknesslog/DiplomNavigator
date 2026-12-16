@@ -49,6 +49,13 @@ def test_supervisor_updates_progress_and_completes_defended_work(client: TestCli
     )
     assert approved.status_code == 200
 
+    admitted = client.patch(
+        "/supervisor/assignments/1/progress",
+        json={"progress_percent": 100, "current_stage": "admitted_to_defense"},
+        headers=bearer(4),
+    )
+    assert admitted.status_code == 200, admitted.text
+
     response = client.patch(
         "/supervisor/assignments/1/progress",
         json={"progress_percent": 100, "current_stage": "defended"},
@@ -78,6 +85,13 @@ def test_defended_work_requires_full_progress(client: TestClient, bearer):
         headers=bearer(4),
     )
     assert approved.status_code == 200
+
+    admitted = client.patch(
+        "/supervisor/assignments/1/progress",
+        json={"progress_percent": 100, "current_stage": "admitted_to_defense"},
+        headers=bearer(4),
+    )
+    assert admitted.status_code == 200, admitted.text
 
     response = client.patch(
         "/supervisor/assignments/1/progress",

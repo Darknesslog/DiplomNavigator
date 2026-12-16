@@ -1,3 +1,5 @@
+import { WorkFiles } from '../../shared/WorkFiles';
+import { WorkComments } from '../../shared/WorkComments';
 import { ArrowRight, Bell, Check } from 'lucide-react';
 import type { StudentData } from '../../entities/student/student';
 import { Heading, StatusBadge } from './StudentComponents';
@@ -9,10 +11,13 @@ export function StudentWorkPage({ data, navigate }: {
 }) {
     const topic = data.workTopic ?? data.topics.find(t => t.id === data.workTopicId);
     const work = data.work;
+    const progress = work?.readiness_percent ?? work?.progress_percent ?? 0;
     const done = data.stages.filter(s => s.status === 'done').length;
     const current = data.stages.find(s => s.status === 'current');
     return <>
         <Heading title="Моя работа"/>
+        {work && <WorkFiles key={work.id} assignmentId={work.id} upload />}
+        {work && <WorkComments key={work.id} assignmentId={work.id} canWrite={false} />}
         {!topic ? <div className="st-card st-empty">Тема ещё не закреплена
             <button className="st-outline" onClick={() => navigate('catalog')}>Каталог тем
             </button>
@@ -44,10 +49,10 @@ export function StudentWorkPage({ data, navigate }: {
                     <h3>Прогресс ВКР
                     </h3>
                     {work ? <>
-                        <p>{work.current_stage_label} · {work.progress_percent}%</p>
+                        <p>{work.current_stage_label} · {progress}%</p>
                         <div className="st-progress-track" role="progressbar" aria-label="Прогресс ВКР"
-                            aria-valuenow={work.progress_percent} aria-valuemax={100}>
-                            <div style={{ width: `${work.progress_percent}%` }}/>
+                            aria-valuenow={progress} aria-valuemax={100}>
+                            <div style={{ width: `${progress}%` }}/>
                         </div>
                         <p>Допуск к защите: {
                             work.current_stage === 'defended' ? 'защищена'

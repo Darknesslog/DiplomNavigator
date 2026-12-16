@@ -47,6 +47,7 @@ from backend.app.models.topic_proposal import (
     TopicProposalHistory,
     TopicProposalInvitation,
 )
+from backend.app.models.work_comment import WorkComment
 from backend.app.models.workflow import (
     Application,
     ApplicationStatusHistory,
@@ -55,6 +56,7 @@ from backend.app.models.workflow import (
 )
 
 __all__ = [
+    "WorkComment",
     "AcademicPeriod",
     "AcademicProgram",
     "Application",

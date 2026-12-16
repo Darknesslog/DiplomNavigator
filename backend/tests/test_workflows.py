@@ -49,6 +49,21 @@ def test_approval_updates_derived_load_and_supervisor_works(client, bearer):
     assert dashboard["current_load"] == 1
     assert dashboard["planned_load"] == 1
     assert dashboard["available_places"] == 4
+
+    path = "/workload/supervisors?include_students=true"
+    response = client.get(path, headers=bearer(2))
+    assert response.status_code == 200
+    workload = next(row for row in response.json() if row["supervisor_id"] == 2)
+    assert workload["students"] == [{
+        "id": works[0]["student_id"],
+        "full_name": works[0]["student"]["full_name"],
+        "group_name": "G1",
+        "topic_title": works[0]["topic"]["title"],
+        "progress_percent": 0,
+        "current_stage_label": works[0]["current_stage_label"],
+    }]
+    foreign = client.get(path + "&department_id=1", headers=bearer(7))
+    assert foreign.status_code == 403
     assert approve(client, bearer).status_code == 409
 
 

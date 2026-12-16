@@ -1,6 +1,17 @@
 // src/shared/api/stats.ts
 import { apiClient } from './client';
-import type { ZavkaStats, SupervisorStats } from '../mocks/stats';
+
+export interface ZavkaStats {
+  totalStudents: number;
+  totalSupervisors: number;
+  inProgress: number;
+  pendingApplications: number;
+}
+
+export interface SupervisorStats {
+  pendingApplications: number;
+  attentionRequired: number;
+}
 
 export const fetchZavkaStats = async (): Promise<ZavkaStats> => {
   const dashboard = await apiClient<{

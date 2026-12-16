@@ -62,7 +62,7 @@ class TopicProposal(IdMixin, TimestampMixin, Base):
     student_motivation: Mapped[str | None] = mapped_column(Text, nullable=True)
     max_students: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     status: Mapped[TopicProposalStatus] = mapped_column(
-        db_enum(TopicProposalStatus, "topic_proposal_status", length=16),
+        db_enum(TopicProposalStatus, "topic_proposal_status", length=32),
         nullable=False,
         server_default="pending",
     )
@@ -123,7 +123,8 @@ class TopicProposalHistory(IdMixin, Base):
     __tablename__ = "topic_proposal_history"
     __table_args__ = (
         CheckConstraint(
-            "action IN ('submitted', 'approved', 'rejected')", name="topic_proposal_history_action"
+            "action IN ('submitted', 'changes_requested', 'resubmitted', 'approved', 'rejected')",
+            name="topic_proposal_history_action",
         ),
         Index("ix_topic_proposal_history_proposal_created", "proposal_id", "created_at"),
     )
@@ -131,7 +132,7 @@ class TopicProposalHistory(IdMixin, Base):
     proposal_id: Mapped[int] = mapped_column(
         ForeignKey("topic_proposals.id", ondelete="CASCADE"), nullable=False
     )
-    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
     changed_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -14,10 +14,14 @@ from backend.app.models import (
     AttentionSignal,
     Student,
     StudentActivityEvent,
+    Teacher,
     Topic,
     User,
+    UserRole,
 )
+from backend.app.models.enums import NotificationKind
 from backend.app.schemas.attention import AttentionSignalResponse
+from backend.app.services.notifications import record_notification
 from backend.app.services.read_models import scoped_department
 from backend.app.services.workflow import as_utc, workflow_now
 
@@ -108,6 +112,7 @@ def reconcile_attention_signals(
                 selectinload(AssignmentStageProgress.assignment)
                 .selectinload(Assignment.student)
                 .selectinload(Student.user),
+                selectinload(AssignmentStageProgress.assignment).selectinload(Assignment.supervisor),
                 selectinload(AssignmentStageProgress.assignment).selectinload(Assignment.topic),
                 selectinload(AssignmentStageProgress.submissions),
             )
@@ -123,6 +128,20 @@ def reconcile_attention_signals(
     activity_by_progress: dict[int, datetime] = {}
     progress_by_id = {row.id: row for row in progress_rows}
 
+    department_head_ids = sorted(
+        set(
+            db.scalars(
+                select(Teacher.user_id)
+                .join(Teacher.user)
+                .where(
+                    Teacher.department_id == department.id,
+                    User.role == UserRole.ZAVKAF,
+                    User.is_active.is_(True),
+                )
+            ).all()
+        )
+    )
+
     def remember_signal(
         progress: AssignmentStageProgress,
         *,
@@ -132,7 +151,7 @@ def reconcile_attention_signals(
         triggered_at: datetime,
         due_at_snapshot: datetime,
         activity_at_detection: datetime | None,
-    ) -> None:
+    ) -> bool:
         signal = signals_by_key.get(event_key)
         if signal is None:
             signal = AttentionSignal(
@@ -147,8 +166,10 @@ def reconcile_attention_signals(
             )
             db.add(signal)
             signals_by_key[event_key] = signal
-        elif signal.status == "open" and signal.reason != reason:
+            return True
+        if signal.status == "open" and signal.reason != reason:
             signal.reason = reason
+        return False
 
     ratio = config.ATTENTION_INACTIVITY_RATIO
     for progress in progress_rows:
@@ -171,32 +192,112 @@ def reconcile_attention_signals(
         submissions = sorted(as_utc(submission.submitted_at) for submission in progress.submissions)
         if now >= due and (not submissions or submissions[0] > due):
             reason = "deadline_missed" if submissions else "no_progress"
-            remember_signal(
+            event_key = f"deadline:{progress.id}:{due.isoformat()}"
+            created = remember_signal(
                 progress,
-                event_key=f"deadline:{progress.id}:{due.isoformat()}",
+                event_key=event_key,
                 kind="deadline",
                 reason=reason,
                 triggered_at=due,
                 due_at_snapshot=due,
                 activity_at_detection=latest,
             )
+            if created and assignment.supervisor is not None:
+                record_notification(
+                    db,
+                    user_id=assignment.supervisor.user_id,
+                    kind=NotificationKind.STUDENT_DEADLINE_OVERDUE,
+                    title="Просрочен срок этапа студентом",
+                    body=f"Этап «{progress.title}» по теме «{assignment.topic.title}» ({reason}).",
+                    payload={
+                        "assignment_id": assignment.id,
+                        "stage_progress_id": progress.id,
+                        "student_id": assignment.student_id,
+                        "event_key": event_key,
+                        "reason": reason,
+                    },
+                    created_at=now,
+                )
 
         if progress.completed_at is not None or assignment.status != AssignmentStatus.ACTIVE:
             continue
+
+        if now > due and submissions and submissions[0] <= due:
+            event_key = f"supervisor_review:{progress.id}:{due.isoformat()}"
+            created = remember_signal(
+                progress,
+                event_key=event_key,
+                kind="supervisor_deadline",
+                reason="supervisor_review_overdue",
+                triggered_at=due,
+                due_at_snapshot=due,
+                activity_at_detection=latest,
+            )
+            if created:
+                payload = {
+                    "assignment_id": assignment.id,
+                    "stage_progress_id": progress.id,
+                    "student_id": assignment.student_id,
+                    "supervisor_id": assignment.supervisor_id,
+                    "event_key": event_key,
+                    "reason": "supervisor_review_overdue",
+                }
+                for head_user_id in department_head_ids:
+                    record_notification(
+                        db,
+                        user_id=head_user_id,
+                        kind=NotificationKind.SUPERVISOR_REVIEW_OVERDUE,
+                        title="Задержка проверки этапа научруком",
+                        body=(
+                            f"Этап «{progress.title}» по теме «{assignment.topic.title}» "
+                            "сдан в срок, но проверка научным руководителем просрочена."
+                        ),
+                        payload=payload,
+                        created_at=now,
+                    )
+                record_notification(
+                    db,
+                    user_id=assignment.student.user_id,
+                    kind=NotificationKind.STAGE_ATTENTION_NOTICE,
+                    title="Задержка проверки этапа ВКР",
+                    body=(
+                        f"Этап «{progress.title}» ожидает проверки после срока; "
+                        "информация передана на кафедру."
+                    ),
+                    payload=payload,
+                    created_at=now,
+                )
 
         duration = due - start
         if now < due and duration.total_seconds() > 0:
             inactivity_trigger = latest + timedelta(seconds=duration.total_seconds() * ratio)
             if inactivity_trigger <= now:
-                remember_signal(
+                event_key = f"inactivity:{progress.id}:{latest.isoformat()}"
+                created = remember_signal(
                     progress,
-                    event_key=f"inactivity:{progress.id}:{latest.isoformat()}",
+                    event_key=event_key,
                     kind="inactivity",
                     reason="inactivity",
                     triggered_at=inactivity_trigger,
                     due_at_snapshot=due,
                     activity_at_detection=latest,
                 )
+                if created and assignment.supervisor is not None:
+                    record_notification(
+                        db,
+                        user_id=assignment.supervisor.user_id,
+                        kind=NotificationKind.STUDENT_DEADLINE_OVERDUE,
+                        title="Нет активности студента по этапу",
+                        body=f"По этапу «{progress.title}» давно нет активности студента.",
+                        payload={
+                            "assignment_id": assignment.id,
+                            "stage_progress_id": progress.id,
+                            "student_id": assignment.student_id,
+                            "event_key": event_key,
+                            "reason": "inactivity",
+                        },
+                        created_at=now,
+                    )
 
     for signal, progress, assignment, _topic, _student, _user in existing_rows:
         if signal.status != "open" or signal.kind != "inactivity":

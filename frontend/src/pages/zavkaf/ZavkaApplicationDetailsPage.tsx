@@ -1,82 +1,181 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Info, X } from 'lucide-react';
+import { APP_ROUTES } from '../../app/routes';
 import {
-  ArrowLeft,
-  Info,
-  X,
-} from 'lucide-react';
+  fetchDepartmentBookingRequests,
+  fetchDepartmentSupervisorsDirectory,
+  fetchDepartmentTopicProposals,
+} from '../../shared/api/department';
 import {
-  INITIAL_ZAVKAF_APPLICATIONS,
-  type ApplicationStatusKey,
-  type ZavkaApplicationItem,
-} from './ZavkaApplicationsPage';
+  buildSupervisorNameMap,
+  formatDateTimeRu,
+  getInvitationStatusLabel,
+  getRequestStatusBadgeClass,
+  mapBookingRequestToItem,
+  mapTopicProposalToItem,
+  type DepartmentRequestItem,
+  type DepartmentRequestType,
+} from './zavkafHelpers';
 import './ZavkaApplicationDetailsPage.css';
 
 export interface ZavkaApplicationDetailsPageProps {
-  application?: ZavkaApplicationItem;
-  onBackToApplications?: () => void;
-  onProceedToDecision?: () => void;
-  onOpenUserProfile?: (payload: {
-    id: number;
-    role: 'student' | 'nauchruk';
-    name: string;
-  }) => void;
-  onStatusChanged?: (
-    applicationId: number,
-    nextStatus: ApplicationStatusKey,
-    comment: string,
-  ) => void;
+  onBackToApplications: (type?: DepartmentRequestType) => void;
+  onProceedToDecision: (type: DepartmentRequestType, id: number) => void;
 }
-
-const DETAILS_BADGE_MAP: Record<
-  ApplicationStatusKey,
-  { label: string; className: string }
-> = {
-  pending: {
-    label: 'На согласовании',
-    className: 'det-badge--pending',
-  },
-  approved: {
-    label: 'Тема утверждена',
-    className: 'det-badge--approved',
-  },
-  rework: {
-    label: 'На доработке',
-    className: 'det-badge--rework',
-  },
-  rejected: {
-    label: 'Отклонена',
-    className: 'det-badge--rejected',
-  },
-  no_data: {
-    label: 'Нет данных',
-    className: 'det-badge--nodata',
-  },
-};
 
 export const ZavkaApplicationDetailsPage: React.FC<
   ZavkaApplicationDetailsPageProps
-> = ({
-  application = INITIAL_ZAVKAF_APPLICATIONS[0],
-  onBackToApplications,
-  onProceedToDecision,
-  onOpenUserProfile,
-  onStatusChanged,
-}) => {
-  const [currentApp, setCurrentApp] =
-    useState<ZavkaApplicationItem>(application);
-  const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
-  const [decisionStatus, setDecisionStatus] =
-    useState<ApplicationStatusKey>('approved');
-  const [decisionComment, setDecisionComment] = useState(
-    application.comment === '—' ? '' : application.comment,
-  );
+> = ({ onBackToApplications, onProceedToDecision }) => {
+  const [searchParams] = useSearchParams();
+  const rawType = searchParams.get('type');
+  const rawId = searchParams.get('id');
+
+  const requestType: DepartmentRequestType | null =
+    rawType === 'application' || rawType === 'proposal' ? rawType : null;
+  const parsedId = rawId ? Number(rawId) : NaN;
+  const requestId =
+    Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
+
+  const [item, setItem] = useState<DepartmentRequestItem | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [summaryVisible, setSummaryVisible] = useState(true);
 
-  const badge = DETAILS_BADGE_MAP[currentApp.status];
+  const fetchRecord = useCallback(async (): Promise<{
+    item: DepartmentRequestItem | null;
+    notFound: boolean;
+    error: string | null;
+  }> => {
+    if (!requestType || !requestId) {
+      return { item: null, notFound: true, error: null };
+    }
 
+    try {
+      if (requestType === 'application') {
+        const [bookings, supervisors] = await Promise.all([
+          fetchDepartmentBookingRequests(),
+          fetchDepartmentSupervisorsDirectory().catch(() => []),
+        ]);
+        const found = bookings.find((row) => row.id === requestId);
+        if (!found) {
+          return { item: null, notFound: true, error: null };
+        }
+        const supervisorNames = buildSupervisorNameMap(supervisors);
+        return {
+          item: mapBookingRequestToItem(found, supervisorNames),
+          notFound: false,
+          error: null,
+        };
+      }
+
+      const proposals = await fetchDepartmentTopicProposals();
+      const found = proposals.find((row) => row.id === requestId);
+      if (!found) {
+        return { item: null, notFound: true, error: null };
+      }
+      return {
+        item: mapTopicProposalToItem(found),
+        notFound: false,
+        error: null,
+      };
+    } catch (error: unknown) {
+      return {
+        item: null,
+        notFound: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Не удалось загрузить данные заявки.',
+      };
+    }
+  }, [requestType, requestId]);
+
+  const applyRecord = useCallback(
+    (result: Awaited<ReturnType<typeof fetchRecord>>) => {
+      setItem(result.item);
+      setNotFound(result.notFound);
+      setLoadError(result.error);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!requestType || !requestId) return;
+    let active = true;
+
+    void fetchRecord()
+      .then((result) => {
+        if (!active) return;
+        applyRecord(result);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchRecord, applyRecord, requestType, requestId]);
+
+  if (!requestType || !requestId || (!isLoading && notFound)) {
+    return <Navigate to={APP_ROUTES.zavkaf.applications} replace />;
+  }
+
+  const handleRetry = async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    const result = await fetchRecord();
+    applyRecord(result);
+    setIsLoading(false);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="det-page">
+        <button
+          type="button"
+          className="det-back-link"
+          onClick={() => onBackToApplications(requestType)}
+        >
+          <ArrowLeft size={15} />
+          <span>Назад к списку</span>
+        </button>
+        <div className="det-card">Загрузка карточки...</div>
+      </div>
+    );
+  }
+
+  if (loadError || !item) {
+    return (
+      <div className="det-page">
+        <button
+          type="button"
+          className="det-back-link"
+          onClick={() => onBackToApplications(requestType)}
+        >
+          <ArrowLeft size={15} />
+          <span>Назад к списку</span>
+        </button>
+        <div className="det-error-banner" role="alert">
+          <span>{loadError || 'Не удалось загрузить запись.'}</span>
+          <button
+            type="button"
+            className="det-retry-btn"
+            onClick={() => void handleRetry()}
+          >
+            Повторить
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const badgeClass = getRequestStatusBadgeClass(item.status, 'det-badge');
   const supervisorInitials = (
-    currentApp.supervisorTitle ??
-    currentApp.supervisorName ??
+    item.supervisorFullName ??
+    item.supervisorName ??
     'НР'
   )
     .split(/\s+/)
@@ -85,45 +184,15 @@ export const ZavkaApplicationDetailsPage: React.FC<
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 
-  const handleSaveDecision = (e: React.FormEvent) => {
-    e.preventDefault();
-    const nextComment = decisionComment.trim() || '—';
-    const nextHistoryTitle =
-      decisionStatus === 'approved'
-        ? 'Тема утверждена заведующим'
-        : decisionStatus === 'rework'
-          ? 'Отправлена на доработку'
-          : decisionStatus === 'rejected'
-            ? 'Заявка отклонена'
-            : 'На согласовании';
-
-    const updated: ZavkaApplicationItem = {
-      ...currentApp,
-      status: decisionStatus,
-      comment: nextComment,
-      stageLabel: nextHistoryTitle,
-      history: [
-        {
-          id: `hist-${Date.now()}`,
-          title: nextHistoryTitle,
-          timeLabel: 'Сегодня, только что',
-          active: true,
-        },
-        ...currentApp.history.map((h) => ({ ...h, active: false })),
-      ],
-    };
-
-    setCurrentApp(updated);
-    onStatusChanged?.(currentApp.id, decisionStatus, nextComment);
-    setIsDecisionModalOpen(false);
-  };
+  const isProposal = item.type === 'proposal';
+  const canDecide = item.status === 'pending';
 
   return (
     <div className="det-page">
       <button
         type="button"
         className="det-back-link"
-        onClick={onBackToApplications}
+        onClick={() => onBackToApplications(item.type)}
       >
         <ArrowLeft size={15} />
         <span>Назад к заявкам</span>
@@ -131,19 +200,19 @@ export const ZavkaApplicationDetailsPage: React.FC<
 
       <div className="det-top-bar">
         <div>
-          <h1 className="det-title">Детали заявки</h1>
+          <h1 className="det-title">
+            {isProposal ? 'Детали предложения темы' : 'Детали заявки на тему'}
+          </h1>
           <p className="det-subtitle">
-            Заявка № {currentApp.numberCode} · подана {currentApp.submittedDate}
+            № {item.numberCode} · подана {item.submittedDate}
           </p>
         </div>
 
         <div className="det-top-actions">
-          <span className={`det-badge ${badge.className}`}>
+          <span className={`det-badge ${badgeClass}`}>
             <span className="det-badge-dot" />
-            <span>{badge.label}</span>
+            <span>{item.statusLabel}</span>
           </span>
-
-
         </div>
       </div>
 
@@ -153,56 +222,34 @@ export const ZavkaApplicationDetailsPage: React.FC<
             <h2 id="det-student-heading" className="det-card-title">
               Студент
             </h2>
-            <div className="det-student-name-big">
-              {onOpenUserProfile ? (
-                <button
-                  type="button"
-                  className="det-student-name-btn"
-                  onClick={() =>
-                    onOpenUserProfile({
-                      id: currentApp.studentId,
-                      role: 'student',
-                      name: currentApp.studentFullName,
-                    })
-                  }
-                >
-                  {currentApp.studentFullName}
-                </button>
-              ) : (
-                currentApp.studentFullName
-              )}
-            </div>
+            <div className="det-student-name-big">{item.studentFullName}</div>
 
             <div className="det-fields-grid">
               <div className="det-field">
                 <span className="det-field-label">ФИО (полностью)</span>
-                <span className="det-field-value">
-                  {currentApp.studentFullName}
-                </span>
+                <span className="det-field-value">{item.studentFullName}</span>
               </div>
               <div className="det-field">
                 <span className="det-field-label">Группа</span>
-                <span className="det-field-value">{currentApp.group}</span>
+                <span className="det-field-value">{item.group}</span>
               </div>
-              <div className="det-field">
-                <span className="det-field-label">Направление</span>
-                <span className="det-field-value">
-                  {currentApp.directionFull}
-                </span>
-              </div>
-              <div className="det-field">
-                <span className="det-field-label">Форма обучения</span>
-                <span className="det-field-value">{currentApp.studyForm}</span>
-              </div>
-              <div className="det-field">
-                <span className="det-field-label">Email студента</span>
-                <a
-                  href={`mailto:${currentApp.studentEmail}`}
-                  className="det-email-link"
-                >
-                  {currentApp.studentEmail}
-                </a>
-              </div>
+              {item.programCode && (
+                <div className="det-field">
+                  <span className="det-field-label">Направление</span>
+                  <span className="det-field-value">{item.programCode}</span>
+                </div>
+              )}
+              {item.studentEmail && (
+                <div className="det-field">
+                  <span className="det-field-label">Email студента</span>
+                  <a
+                    href={`mailto:${item.studentEmail}`}
+                    className="det-email-link"
+                  >
+                    {item.studentEmail}
+                  </a>
+                </div>
+              )}
             </div>
           </section>
 
@@ -210,96 +257,138 @@ export const ZavkaApplicationDetailsPage: React.FC<
             <h2 id="det-topic-heading" className="det-card-title">
               Тема ВКР
             </h2>
-            <div className="det-field-label">Предлагаемая тема</div>
-            <p className="det-topic-body">{currentApp.topicTitle}</p>
+            <div className="det-field-label">
+              {isProposal ? 'Предлагаемая тема' : 'Выбранная тема каталога'}
+            </div>
+            <p className="det-topic-body">{item.topicTitle}</p>
+
+            {item.description && (
+              <div className="det-extra-block">
+                <div className="det-field-label">Описание</div>
+                <p className="det-extra-text">{item.description}</p>
+              </div>
+            )}
+
+            {item.motivation && (
+              <div className="det-extra-block">
+                <div className="det-field-label">Обоснование студента</div>
+                <p className="det-extra-text">{item.motivation}</p>
+              </div>
+            )}
+
             <div className="det-topic-note">
               <Info size={15} className="det-topic-note-icon" />
-              <span>{currentApp.topicOriginNote}</span>
+              <span>
+                {isProposal
+                  ? `Собственная тема студента${
+                      item.maxStudents && item.maxStudents > 1
+                        ? ` (командная, мест: ${item.maxStudents})`
+                        : ''
+                    }`
+                  : 'Заявка на существующую опубликованную тему каталога'}
+              </span>
             </div>
           </section>
+
+          {isProposal && item.participants.length > 0 && (
+            <section className="det-card" aria-labelledby="det-team-heading">
+              <h2 id="det-team-heading" className="det-card-title">
+                Приглашённые участники команды ({item.participants.length})
+              </h2>
+              <ul className="det-participants-list">
+                {item.participants.map((p) => (
+                  <li key={p.student_id} className="det-participant-row">
+                    <span>
+                      <strong>{p.full_name}</strong> · {p.group_name}
+                    </span>
+                    <span className="det-participant-status">
+                      {getInvitationStatusLabel(p.status)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section
             className="det-card"
             aria-labelledby="det-supervisor-heading"
           >
             <h2 id="det-supervisor-heading" className="det-card-title">
-              Научный руководитель
+              {isProposal
+                ? 'Желаемый научный руководитель'
+                : 'Научный руководитель темы'}
             </h2>
 
-            {currentApp.supervisorTitle ? (
+            {item.supervisorFullName ? (
               <div className="det-supervisor-row">
                 <div className="det-supervisor-left">
                   <div className="det-supervisor-avatar">
                     {supervisorInitials}
                   </div>
                   <div>
-                    {onOpenUserProfile && currentApp.supervisorId ? (
-                      <button
-                        type="button"
-                        className="det-supervisor-link"
-                        onClick={() =>
-                          onOpenUserProfile({
-                            id: currentApp.supervisorId!,
-                            role: 'nauchruk',
-                            name: currentApp.supervisorTitle!,
-                          })
-                        }
-                      >
-                        {currentApp.supervisorTitle}
-                      </button>
-                    ) : (
-                      <div className="det-supervisor-name">
-                        {currentApp.supervisorTitle}
-                      </div>
-                    )}
+                    <div className="det-supervisor-name">
+                      {item.supervisorFullName}
+                    </div>
                     <div className="det-supervisor-sub">
-                      {currentApp.supervisorLoad?.split('·')[0]?.trim() ||
-                        'Научный руководитель'}
+                      {isProposal
+                        ? 'Указан студентом как предпочтительный'
+                        : 'Руководитель темы'}
                     </div>
                   </div>
                 </div>
-
-                <div className="det-supervisor-load">
-                  {currentApp.supervisorLoad?.split('·')[1]?.trim() || ''}
-                </div>
               </div>
             ) : (
-              <p className="det-field-value">Руководитель ещё не назначен</p>
+              <p className="det-field-value">
+                {isProposal
+                  ? 'Не указан — назначается при утверждении предложения'
+                  : 'Руководитель не указан'}
+              </p>
             )}
           </section>
 
           <section className="det-card" aria-labelledby="det-info-heading">
             <h2 id="det-info-heading" className="det-card-title">
-              Информация о заявке
+              Информация о записи
             </h2>
             <div className="det-fields-grid">
               <div className="det-field">
                 <span className="det-field-label">Дата подачи</span>
                 <span className="det-field-value">
-                  {currentApp.submittedDate}
+                  {formatDateTimeRu(item.createdAt)}
                 </span>
               </div>
               <div className="det-field">
-                <span className="det-field-label">Номер заявки</span>
-                <span className="det-field-value">
-                  {currentApp.numberCode}
-                </span>
+                <span className="det-field-label">Номер</span>
+                <span className="det-field-value">{item.numberCode}</span>
               </div>
-              <div className="det-field">
-                <span className="det-field-label">Текущий этап</span>
-                <span className="det-field-value">
-                  {currentApp.stageLabel}
-                </span>
-              </div>
-              <div className="det-field">
-                <span className="det-field-label">Срок рассмотрения</span>
-                <span className="det-field-value">
-                  {currentApp.deadlineDate}
-                </span>
-              </div>
+              {item.expiresAt && (
+                <div className="det-field">
+                  <span className="det-field-label">Срок рассмотрения</span>
+                  <span className="det-field-value">
+                    {formatDateTimeRu(item.expiresAt)}
+                  </span>
+                </div>
+              )}
+              {item.decidedAt && (
+                <div className="det-field">
+                  <span className="det-field-label">Дата решения</span>
+                  <span className="det-field-value">
+                    {formatDateTimeRu(item.decidedAt)}
+                  </span>
+                </div>
+              )}
+              {item.category && (
+                <div className="det-field">
+                  <span className="det-field-label">Категория</span>
+                  <span className="det-field-value">{item.category}</span>
+                </div>
+              )}
               <div className="det-field det-field--full">
-                <span className="det-field-label">Комментарий</span>
-                <span className="det-field-value">{currentApp.comment}</span>
+                <span className="det-field-label">Комментарий к решению</span>
+                <span className="det-field-value">
+                  {item.decisionComment || '—'}
+                </span>
               </div>
             </div>
           </section>
@@ -310,7 +399,7 @@ export const ZavkaApplicationDetailsPage: React.FC<
             <div className="det-card det-summary-card">
               <div className="det-summary-head">
                 <h2 className="det-card-title det-card-title--no-border">
-                  Сводка заявки
+                  Сводка
                 </h2>
                 <button
                   type="button"
@@ -324,29 +413,27 @@ export const ZavkaApplicationDetailsPage: React.FC<
 
               <div className="det-summary-block">
                 <div className="det-field-label">Студент</div>
-                <div className="det-summary-student">
-                  {currentApp.studentName}
-                </div>
+                <div className="det-summary-student">{item.studentName}</div>
               </div>
 
               <div className="det-summary-block det-summary-block--divider">
                 <div className="det-field-label">Текущий статус</div>
                 <div className="det-summary-status">
-                  <span className={`det-badge ${badge.className}`}>
+                  <span className={`det-badge ${badgeClass}`}>
                     <span className="det-badge-dot" />
-                    <span>{badge.label}</span>
+                    <span>{item.statusLabel}</span>
                   </span>
                 </div>
               </div>
 
               <div className="det-history-section">
-                <h3 className="det-history-title">История изменений</h3>
+                <h3 className="det-history-title">История</h3>
                 <ul className="det-timeline">
-                  {currentApp.history.map((entry, idx) => (
+                  {item.history.map((entry, idx) => (
                     <li
                       key={entry.id}
                       className={`det-timeline-item ${
-                        idx === currentApp.history.length - 1
+                        idx === item.history.length - 1
                           ? 'det-timeline-item--last'
                           : ''
                       }`}
@@ -361,6 +448,11 @@ export const ZavkaApplicationDetailsPage: React.FC<
                         <div className="det-timeline-time">
                           {entry.timeLabel}
                         </div>
+                        {entry.comment && (
+                          <div className="det-timeline-comment">
+                            {entry.comment}
+                          </div>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -368,23 +460,23 @@ export const ZavkaApplicationDetailsPage: React.FC<
               </div>
 
               <div className="det-summary-actions">
-<button
-                  type="button"
-                  className="det-summary-primary"
-                  onClick={() => {
-                    if (onProceedToDecision) {
-                      onProceedToDecision();
-                    } else {
-                      setIsDecisionModalOpen(true);
-                    }
-                  }}
-                >
-                  Перейти к решению
-                </button>
+                {canDecide ? (
+                  <button
+                    type="button"
+                    className="det-summary-primary"
+                    onClick={() => onProceedToDecision(item.type, item.id)}
+                  >
+                    Перейти к решению
+                  </button>
+                ) : (
+                  <div className="det-decided-note">
+                    Решение по данной записи уже принято ({item.statusLabel}).
+                  </div>
+                )}
                 <button
                   type="button"
                   className="det-summary-secondary"
-                  onClick={onBackToApplications}
+                  onClick={() => onBackToApplications(item.type)}
                 >
                   Назад к заявкам
                 </button>
@@ -393,85 +485,6 @@ export const ZavkaApplicationDetailsPage: React.FC<
           </aside>
         )}
       </div>
-
-      {isDecisionModalOpen && (
-        <div
-          className="det-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="det-modal-title"
-          onClick={() => setIsDecisionModalOpen(false)}
-        >
-          <form
-            className="det-modal"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSaveDecision}
-          >
-            <div className="det-modal-header">
-              <h2 id="det-modal-title" className="det-modal-title">
-                Решение по заявке № {currentApp.numberCode}
-              </h2>
-              <button
-                type="button"
-                className="det-close-btn"
-                aria-label="Закрыть окно решения"
-                onClick={() => setIsDecisionModalOpen(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="det-modal-body">
-              <div className="det-field">
-                <span className="det-field-label">Студент и тема</span>
-                <span className="det-field-value">
-                  {currentApp.studentFullName} — {currentApp.topicTitle}
-                </span>
-              </div>
-
-              <label className="det-modal-field">
-                <span className="det-field-label">Новое решение</span>
-                <select
-                  className="det-modal-select"
-                  value={decisionStatus}
-                  onChange={(e) =>
-                    setDecisionStatus(e.target.value as ApplicationStatusKey)
-                  }
-                >
-                  <option value="approved">Утвердить тему ВКР</option>
-                  <option value="rework">Отправить на доработку</option>
-                  <option value="rejected">Отклонить заявку</option>
-                  <option value="pending">Оставить на согласовании</option>
-                </select>
-              </label>
-
-              <label className="det-modal-field">
-                <span className="det-field-label">Комментарий кафедры</span>
-                <textarea
-                  rows={4}
-                  className="det-modal-textarea"
-                  placeholder="Укажите комментарий или причину решения..."
-                  value={decisionComment}
-                  onChange={(e) => setDecisionComment(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="det-modal-footer">
-              <button
-                type="button"
-                className="det-summary-secondary"
-                onClick={() => setIsDecisionModalOpen(false)}
-              >
-                Отмена
-              </button>
-              <button type="submit" className="det-primary-btn">
-                Сохранить решение
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 };

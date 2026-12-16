@@ -1,347 +1,411 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Edit3,
   Link2,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
-import { fetchSupervisors } from '../../shared/api/supervisors';
-import type { SupervisorLoad } from '../../shared/mocks/supervisors';
+import {
+  fetchSupervisors,
+  type SupervisorLoad,
+} from '../../shared/api/supervisors';
+import {
+  cancelAssignment,
+  createManualAssignment,
+  fetchAssignmentProgressHistory,
+  fetchDepartmentAttention,
+  fetchDepartmentStudents,
+  fetchDepartmentTopics,
+  revokeAssignmentAdmission,
+  updateSupervisorLimit,
+  type DepartmentTopicResponse,
+  type DepartmentUserResponse,
+  type ProgressHistoryEntry,
+} from '../../shared/api/department';
+import {
+  buildPageTokens,
+  formatDateTimeRu,
+  formatShortName,
+  formatUserFullName,
+  getStageLabelRu,
+} from './zavkafHelpers';
 import './ZavkaSupervisorsPage.css';
 
-export type StudentWorkStatusKey =
-  | 'approved'
-  | 'rework'
-  | 'rejected'
-  | 'pending'
-  | 'no_data';
-
-export type StageStateKey = 'done' | 'on_track' | 'overdue' | 'upcoming';
-
-export interface StudentStageEntry {
-  id: string;
-  title: string;
-  dateOrDeadline: string;
-  state: StageStateKey;
-  badgeText?: string;
-}
-
-export interface ZavkaStudentRow {
-  id: number;
+interface MergedStudentRow {
+  studentId: number;
   shortName: string;
   fullName: string;
   group: string;
-  directionCode: string;
-  directionFull: string;
+  departmentName: string;
   email: string;
-  topicTitle: string;
-  supervisorShort: string;
-  supervisorFull: string;
-  stageLabel: string;
-  status: StudentWorkStatusKey;
-  stages: StudentStageEntry[];
+  recordBookNumber: string | null;
+  admissionYear: number | null;
+  topicTitle: string | null;
+  supervisorId: number | null;
+  supervisorShort: string | null;
+  supervisorFull: string | null;
+  stageLabel: string | null;
+  progressPercent: number | null;
+  isAssigned: boolean;
+  assignmentId: number | null;
 }
 
-const DEFAULT_STAGES: StudentStageEntry[] = [
-  {
-    id: 'st-1',
-    title: 'Выбор темы',
-    dateOrDeadline: '02.09.2024',
-    state: 'done',
-  },
-  {
-    id: 'st-2',
-    title: 'Утверждение темы',
-    dateOrDeadline: '16.09.2024',
-    state: 'done',
-  },
-  {
-    id: 'st-3',
-    title: 'Первая глава',
-    dateOrDeadline: '14.10.2024',
-    state: 'done',
-  },
-  {
-    id: 'st-4',
-    title: 'Вторая глава',
-    dateOrDeadline: 'срок 25.05.2025',
-    state: 'on_track',
-    badgeText: 'В СРОК',
-  },
-  {
-    id: 'st-5',
-    title: 'Третья глава',
-    dateOrDeadline: 'срок 15.06.2025',
-    state: 'upcoming',
-  },
-  {
-    id: 'st-6',
-    title: 'Предзащита',
-    dateOrDeadline: 'срок 20.08.2025',
-    state: 'upcoming',
-  },
-  {
-    id: 'st-7',
-    title: 'Защита',
-    dateOrDeadline: 'срок 10.09.2025',
-    state: 'upcoming',
-  },
-];
+const PAGE_SIZE = 10;
 
-const INITIAL_ZAVKAF_STUDENTS: ZavkaStudentRow[] = [
-  {
-    id: 1,
-    shortName: 'Иванова А. И.',
-    fullName: 'Иванова Анна Игоревна',
-    group: 'ПИ-21-1',
-    directionCode: '09.03.04',
-    directionFull: '09.03.04 Программная инженерия',
-    email: 'a.ivanova@university.ru',
-    topicTitle:
-      'Разработка системы рекомендаций учебных материалов на основе анализа успеваемости и индивидуальных траекторий студентов',
-    supervisorShort: 'Петрова И. В.',
-    supervisorFull: 'Петрова Ирина Владимировна',
-    stageLabel: 'Вторая глава',
-    status: 'approved',
-    stages: DEFAULT_STAGES,
-  },
-  {
-    id: 2,
-    shortName: 'Козлов Д. Э.',
-    fullName: 'Козлов Дмитрий Эдуардович',
-    group: 'ИС-22-1',
-    directionCode: '09.03.02',
-    directionFull: '09.03.02 Информационные системы и технологии',
-    email: 'd.kozlov@university.ru',
-    topicTitle:
-      'Проектирование сервиса для автоматизации заявок и согласования тем выпускных квалификационных работ кафедры',
-    supervisorShort: 'Смирнова О. Г.',
-    supervisorFull: 'Смирнова Ольга Геннадьевна',
-    stageLabel: 'Первая глава',
-    status: 'rework',
-    stages: DEFAULT_STAGES.map((s) =>
-      s.id === 'st-3'
-        ? { ...s, state: 'on_track', badgeText: 'В СРОК' }
-        : s.id === 'st-4'
-          ? { ...s, state: 'upcoming', badgeText: undefined }
-          : s,
-    ),
-  },
-  {
-    id: 3,
-    shortName: 'Смирнова А. М.',
-    fullName: 'Смирнова Анастасия Михайловна',
-    group: 'ИС-22-1',
-    directionCode: '09.03.02',
-    directionFull: '09.03.02 Информационные системы и технологии',
-    email: 'a.smirnova@university.ru',
-    topicTitle:
-      'Анализ уязвимостей в распределённых системах и микросервисной архитектуре с применением автоматизированного сканирования',
-    supervisorShort: 'Соколов П. Г.',
-    supervisorFull: 'Соколов Павел Григорьевич',
-    stageLabel: 'Выбор темы',
-    status: 'rejected',
-    stages: DEFAULT_STAGES.map((s) =>
-      s.id === 'st-1'
-        ? { ...s, state: 'on_track', badgeText: 'В СРОК' }
-        : s.id === 'st-4'
-          ? { ...s, state: 'upcoming', badgeText: undefined }
-          : s,
-    ),
-  },
-  {
-    id: 4,
-    shortName: 'Петров С. В.',
-    fullName: 'Петров Сергей Викторович',
-    group: 'ПИ-22-2',
-    directionCode: '09.03.04',
-    directionFull: '09.03.04 Программная инженерия',
-    email: 's.petrov@university.ru',
-    topicTitle:
-      'Разработка алгоритмов машинного обучения для прогнозирования нагрузки на вычислительные узлы учебного кластера',
-    supervisorShort: 'Васильев А. А.',
-    supervisorFull: 'Васильев Алексей Александрович',
-    stageLabel: 'Утверждение темы',
-    status: 'pending',
-    stages: DEFAULT_STAGES.map((s) =>
-      s.id === 'st-2'
-        ? { ...s, state: 'on_track', badgeText: 'В СРОК' }
-        : s.id === 'st-4'
-          ? { ...s, state: 'upcoming', badgeText: undefined }
-          : s,
-    ),
-  },
-  {
-    id: 5,
-    shortName: 'Сидоров М. П.',
-    fullName: 'Сидоров Максим Павлович',
-    group: 'ИВТ-21-3',
-    directionCode: '09.03.04',
-    directionFull: '09.03.04 Программная инженерия',
-    email: 'm.sidorov@university.ru',
-    topicTitle: '',
-    supervisorShort: '',
-    supervisorFull: '',
-    stageLabel: '',
-    status: 'no_data',
-    stages: DEFAULT_STAGES.map((s) => ({
-      ...s,
-      state: 'upcoming',
-      badgeText: undefined,
-    })),
-  },
-  {
-    id: 6,
-    shortName: 'Фёдоров И. К.',
-    fullName: 'Фёдоров Игорь Константинович',
-    group: 'ПИ-21-1',
-    directionCode: '09.03.04',
-    directionFull: '09.03.04 Программная инженерия',
-    email: 'i.fedorov@university.ru',
-    topicTitle:
-      'Интеграция микросервисной архитектуры в образовательный портал с поддержкой событийной шины и мониторинга метрик',
-    supervisorShort: 'Петрова И. В.',
-    supervisorFull: 'Петрова Ирина Владимировна',
-    stageLabel: 'Третья глава',
-    status: 'approved',
-    stages: DEFAULT_STAGES.map((s) =>
-      s.id === 'st-4'
-        ? { ...s, state: 'done', badgeText: undefined }
-        : s.id === 'st-5'
-          ? { ...s, state: 'on_track', badgeText: 'В СРОК' }
-          : s,
-    ),
-  },
-];
-
-const STATUS_BADGE_MAP: Record<
-  StudentWorkStatusKey,
-  { label: string; className: string }
-> = {
-  approved: {
-    label: 'Тема утверждена',
-    className: 'sup-badge--approved',
-  },
-  rework: {
-    label: 'На доработке',
-    className: 'sup-badge--rework',
-  },
-  rejected: {
-    label: 'Отклонена',
-    className: 'sup-badge--rejected',
-  },
-  pending: {
-    label: 'На согласовании',
-    className: 'sup-badge--pending',
-  },
-  no_data: {
-    label: 'Нет данных',
-    className: 'sup-badge--nodata',
-  },
-};
-
-export interface ZavkaSupervisorsPageProps {
-  students?: ZavkaStudentRow[];
-  totalStudentsCount?: number;
-}
-
-export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
-  students = INITIAL_ZAVKAF_STUDENTS,
-  totalStudentsCount = 400,
-}) => {
+export const ZavkaSupervisorsPage: React.FC = () => {
   const [activeSegment, setActiveSegment] = useState<'supervisors' | 'students'>(
-    'students',
+    'supervisors',
   );
   const [supervisors, setSupervisors] = useState<SupervisorLoad[]>([]);
-  const [supervisorsLoading, setSupervisorsLoading] = useState(true);
-  const [supervisorsError, setSupervisorsError] = useState<string | null>(null);
+  const [departmentStudents, setDepartmentStudents] = useState<
+    DepartmentUserResponse[]
+  >([]);
+  const [topics, setTopics] = useState<DepartmentTopicResponse[]>([]);
+  const [assignmentIdsByStudent, setAssignmentIdsByStudent] = useState<
+    Record<number, number>
+  >({});
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
-  const [directionFilter, setDirectionFilter] = useState('all');
+  const [assignmentFilter, setAssignmentFilter] = useState<
+    'all' | 'assigned' | 'unassigned'
+  >('all');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [expandedTopics, setExpandedTopics] = useState<Record<number, boolean>>(
     {},
   );
+  const [expandedSupervisors, setExpandedSupervisors] = useState<
+    Record<number, boolean>
+  >({});
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(
     null,
   );
-  const [currentPage, setCurrentPage] = useState<number>(50);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  // Limit edit modal
+  const [editingSupervisor, setEditingSupervisor] =
+    useState<SupervisorLoad | null>(null);
+  const [limitInput, setLimitInput] = useState('');
+  const [limitError, setLimitError] = useState<string | null>(null);
+  const [isSavingLimit, setIsSavingLimit] = useState(false);
+
+  // Manual assignment modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignStudentId, setAssignStudentId] = useState<string>('');
+  const [assignTopicId, setAssignTopicId] = useState<string>('');
+  const [assignComment, setAssignComment] = useState('');
+  const [assignIncreaseLimit, setAssignIncreaseLimit] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
+
+  // Student drawer progress history & actions
+  const [progressHistory, setProgressHistory] = useState<
+    ProgressHistoryEntry[]
+  >([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [actionComment, setActionComment] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  const fetchAllData = useCallback(async () => {
+    const [supRes, studRes, topicsRes, attentionRes] = await Promise.allSettled([
+      fetchSupervisors(true),
+      fetchDepartmentStudents(),
+      fetchDepartmentTopics(),
+      fetchDepartmentAttention(true),
+    ]);
+    return { supRes, studRes, topicsRes, attentionRes };
+  }, []);
+
+  const applyAllData = useCallback(
+    (payload: Awaited<ReturnType<typeof fetchAllData>>) => {
+      const errors: string[] = [];
+
+      if (payload.supRes.status === 'fulfilled') {
+        setSupervisors(payload.supRes.value);
+      } else {
+        errors.push(
+          payload.supRes.reason instanceof Error
+            ? payload.supRes.reason.message
+            : 'Не удалось загрузить руководителей.',
+        );
+      }
+
+      if (payload.studRes.status === 'fulfilled') {
+        setDepartmentStudents(payload.studRes.value);
+      } else {
+        errors.push(
+          payload.studRes.reason instanceof Error
+            ? payload.studRes.reason.message
+            : 'Не удалось загрузить студентов.',
+        );
+      }
+
+      if (payload.topicsRes.status === 'fulfilled') {
+        setTopics(payload.topicsRes.value);
+      } else {
+        errors.push(
+          payload.topicsRes.reason instanceof Error
+            ? payload.topicsRes.reason.message
+            : 'Не удалось загрузить темы кафедры.',
+        );
+      }
+
+      if (payload.attentionRes.status === 'fulfilled') {
+        const nextMap: Record<number, number> = {};
+        for (const signal of payload.attentionRes.value) {
+          if (!nextMap[signal.student_id]) {
+            nextMap[signal.student_id] = signal.assignment_id;
+          }
+        }
+        setAssignmentIdsByStudent((prev) => ({ ...prev, ...nextMap }));
+      }
+
+      setLoadError(errors.length > 0 ? errors.join(' ') : null);
+    },
+    [],
+  );
+
+  const reloadAllData = useCallback(async () => {
+    const payload = await fetchAllData();
+    applyAllData(payload);
+  }, [fetchAllData, applyAllData]);
 
   useEffect(() => {
     let active = true;
-    fetchSupervisors()
-      .then((items) => {
-        if (active) setSupervisors(items);
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setSupervisorsError(
-            error instanceof Error
-              ? error.message
-              : 'Не удалось загрузить список руководителей.',
-          );
-        }
+
+    void fetchAllData()
+      .then((payload) => {
+        if (!active) return;
+        applyAllData(payload);
       })
       .finally(() => {
-        if (active) setSupervisorsLoading(false);
+        if (active) setIsLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [fetchAllData, applyAllData]);
+
+  const handleRetry = async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    await reloadAllData();
+    setIsLoading(false);
+  };
+
+  const supervisorNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const sup of supervisors) {
+      map.set(sup.id, sup.name);
+    }
+    return map;
+  }, [supervisors]);
+
+  const mergedStudents = useMemo<MergedStudentRow[]>(() => {
+    const assignedByStudentId = new Map<
+      number,
+      {
+        supervisorId: number;
+        supervisorFull: string;
+        topicTitle: string;
+        progressPercent: number;
+        stageLabel: string;
+        fullName: string;
+        group: string;
+      }
+    >();
+
+    for (const sup of supervisors) {
+      for (const st of sup.students) {
+        assignedByStudentId.set(st.id, {
+          supervisorId: sup.id,
+          supervisorFull: sup.name,
+          topicTitle: st.topic,
+          progressPercent: st.progress,
+          stageLabel: st.stage,
+          fullName: st.name,
+          group: st.group,
+        });
+      }
+    }
+
+    const rows: MergedStudentRow[] = [];
+    const seen = new Set<number>();
+
+    for (const user of departmentStudents) {
+      if (user.student_id === null) continue;
+      seen.add(user.student_id);
+      const fullName = formatUserFullName(user);
+      const assigned = assignedByStudentId.get(user.student_id);
+
+      rows.push({
+        studentId: user.student_id,
+        shortName: formatShortName(fullName),
+        fullName,
+        group: user.group_name || assigned?.group || '—',
+        departmentName: user.department_name || '—',
+        email: user.email,
+        recordBookNumber: user.record_book_number,
+        admissionYear: user.admission_year,
+        topicTitle: assigned?.topicTitle ?? null,
+        supervisorId: assigned?.supervisorId ?? null,
+        supervisorShort: assigned
+          ? formatShortName(assigned.supervisorFull)
+          : null,
+        supervisorFull: assigned?.supervisorFull ?? null,
+        stageLabel: assigned?.stageLabel ?? null,
+        progressPercent: assigned?.progressPercent ?? null,
+        isAssigned: Boolean(assigned),
+        assignmentId: assignmentIdsByStudent[user.student_id] ?? null,
+      });
+    }
+
+    for (const [studentId, assigned] of assignedByStudentId.entries()) {
+      if (seen.has(studentId)) continue;
+      rows.push({
+        studentId,
+        shortName: formatShortName(assigned.fullName),
+        fullName: assigned.fullName,
+        group: assigned.group,
+        departmentName: '—',
+        email: '',
+        recordBookNumber: null,
+        admissionYear: null,
+        topicTitle: assigned.topicTitle,
+        supervisorId: assigned.supervisorId,
+        supervisorShort: formatShortName(assigned.supervisorFull),
+        supervisorFull: assigned.supervisorFull,
+        stageLabel: assigned.stageLabel,
+        progressPercent: assigned.progressPercent,
+        isAssigned: true,
+        assignmentId: assignmentIdsByStudent[studentId] ?? null,
+      });
+    }
+
+    return rows;
+  }, [departmentStudents, supervisors, assignmentIdsByStudent]);
 
   const groups = useMemo(
-    () => Array.from(new Set(students.map((s) => s.group))),
-    [students],
-  );
-
-  const directions = useMemo(
-    () => Array.from(new Set(students.map((s) => s.directionCode))),
-    [students],
+    () =>
+      Array.from(
+        new Set(mergedStudents.map((s) => s.group).filter((g) => g && g !== '—')),
+      ).sort(),
+    [mergedStudents],
   );
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    const list = students.filter((item) => {
-      const matchesGroup =
-        groupFilter === 'all' || item.group === groupFilter;
-      const matchesDirection =
-        directionFilter === 'all' || item.directionCode === directionFilter;
+    const list = mergedStudents.filter((item) => {
+      const matchesGroup = groupFilter === 'all' || item.group === groupFilter;
+      const matchesAssign =
+        assignmentFilter === 'all' ||
+        (assignmentFilter === 'assigned' && item.isAssigned) ||
+        (assignmentFilter === 'unassigned' && !item.isAssigned);
       const matchesSearch =
         !q ||
         item.shortName.toLowerCase().includes(q) ||
         item.fullName.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q) ||
-        item.topicTitle.toLowerCase().includes(q) ||
-        item.supervisorShort.toLowerCase().includes(q) ||
-        item.supervisorFull.toLowerCase().includes(q);
+        (item.topicTitle?.toLowerCase().includes(q) ?? false) ||
+        (item.supervisorShort?.toLowerCase().includes(q) ?? false) ||
+        (item.supervisorFull?.toLowerCase().includes(q) ?? false);
 
-      return matchesGroup && matchesDirection && matchesSearch;
+      return matchesGroup && matchesAssign && matchesSearch;
     });
 
     return [...list].sort((a, b) => {
-      const cmp = a.shortName.localeCompare(b.shortName, 'ru');
+      const cmp = a.fullName.localeCompare(b.fullName, 'ru');
       return sortOrder === 'asc' ? cmp : -cmp;
     });
-  }, [students, searchQuery, groupFilter, directionFilter, sortOrder]);
+  }, [mergedStudents, searchQuery, groupFilter, assignmentFilter, sortOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedStudents = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, safePage]);
+
+  const pageTokens = useMemo(
+    () => buildPageTokens(safePage, totalPages),
+    [safePage, totalPages],
+  );
 
   const selectedStudent = useMemo(
-    () => students.find((s) => s.id === selectedStudentId) ?? null,
-    [students, selectedStudentId],
+    () => mergedStudents.find((s) => s.studentId === selectedStudentId) ?? null,
+    [mergedStudents, selectedStudentId],
   );
+
+  const openTopicsForAssignment = useMemo(
+    () =>
+      topics.filter(
+        (topic) => topic.status === 'published' && topic.available_places > 0,
+      ),
+    [topics],
+  );
+
+  const selectedAssignmentId = selectedStudent?.assignmentId ?? null;
+
+  useEffect(() => {
+    if (!selectedAssignmentId) return;
+    let active = true;
+
+    void fetchAssignmentProgressHistory(selectedAssignmentId)
+      .then((entries) => {
+        if (active) {
+          setProgressHistory(entries);
+          setHistoryError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setHistoryError(
+            error instanceof Error
+              ? error.message
+              : 'Не удалось загрузить историю прогресса.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedAssignmentId]);
+
+  const handleOpenStudentDrawer = (studentId: number) => {
+    const row = mergedStudents.find((item) => item.studentId === studentId);
+    setSelectedStudentId(studentId);
+    setProgressHistory([]);
+    setHistoryError(null);
+    setHistoryLoading(Boolean(row?.assignmentId));
+    setActionComment('');
+    setActionError(null);
+    setActionSuccess(null);
+  };
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setGroupFilter('all');
-    setDirectionFilter('all');
+    setAssignmentFilter('all');
     setSortOrder('asc');
+    setCurrentPage(1);
   };
 
   const toggleTopicExpand = (e: React.MouseEvent, id: number) => {
@@ -349,7 +413,140 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
     setExpandedTopics((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const pageNumbers = [1, 2, '...', 49, 50, 51, '...', 100] as const;
+  const toggleSupervisorExpand = (id: number) => {
+    setExpandedSupervisors((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const openLimitModal = (supervisor: SupervisorLoad) => {
+    setEditingSupervisor(supervisor);
+    setLimitInput(String(supervisor.loadMax));
+    setLimitError(null);
+  };
+
+  const handleSaveLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSupervisor) return;
+    const parsed = Number(limitInput);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      setLimitError('Укажите целое число не меньше 1.');
+      return;
+    }
+
+    setIsSavingLimit(true);
+    setLimitError(null);
+    try {
+      await updateSupervisorLimit(editingSupervisor.id, parsed);
+      await reloadAllData();
+      setEditingSupervisor(null);
+    } catch (error: unknown) {
+      setLimitError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось обновить лимит руководителя.',
+      );
+    } finally {
+      setIsSavingLimit(false);
+    }
+  };
+
+  const openAssignModal = (preselectedStudentId?: number) => {
+    setAssignStudentId(
+      preselectedStudentId ? String(preselectedStudentId) : '',
+    );
+    setAssignTopicId('');
+    setAssignComment('');
+    setAssignIncreaseLimit(false);
+    setAssignError(null);
+    setAssignModalOpen(true);
+  };
+
+  const handleSubmitManualAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const studentId = Number(assignStudentId);
+    const topicId = Number(assignTopicId);
+    const comment = assignComment.trim();
+
+    if (!studentId) {
+      setAssignError('Выберите студента.');
+      return;
+    }
+    if (!topicId) {
+      setAssignError('Выберите свободную опубликованную тему.');
+      return;
+    }
+    if (!comment) {
+      setAssignError('Укажите основание/комментарий назначения.');
+      return;
+    }
+
+    setIsSubmittingAssign(true);
+    setAssignError(null);
+    try {
+      const created = await createManualAssignment({
+        student_id: studentId,
+        topic_id: topicId,
+        comment,
+        increase_supervisor_limit: assignIncreaseLimit,
+      });
+      setAssignmentIdsByStudent((prev) => ({
+        ...prev,
+        [created.student_id]: created.id,
+      }));
+      await reloadAllData();
+      setAssignModalOpen(false);
+    } catch (error: unknown) {
+      setAssignError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось выполнить ручное назначение.',
+      );
+    } finally {
+      setIsSubmittingAssign(false);
+    }
+  };
+
+  const handleAssignmentAction = async (mode: 'cancel' | 'revoke') => {
+    if (!selectedStudent?.assignmentId) return;
+    const trimmed = actionComment.trim();
+    if (!trimmed) {
+      setActionError('Укажите обязательный комментарий к действию.');
+      return;
+    }
+
+    setIsSubmittingAction(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      if (mode === 'cancel') {
+        await cancelAssignment(selectedStudent.assignmentId, trimmed);
+        setActionSuccess('Закрепление темы отменено.');
+        setAssignmentIdsByStudent((prev) => {
+          const copy = { ...prev };
+          delete copy[selectedStudent.studentId];
+          return copy;
+        });
+      } else {
+        await revokeAssignmentAdmission(selectedStudent.assignmentId, trimmed);
+        setActionSuccess('Допуск к защите отозван.');
+      }
+      setActionComment('');
+      await reloadAllData();
+      if (mode === 'revoke') {
+        const refreshedHistory = await fetchAssignmentProgressHistory(
+          selectedStudent.assignmentId,
+        );
+        setProgressHistory(refreshedHistory);
+      }
+    } catch (error: unknown) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось выполнить операцию.',
+      );
+    } finally {
+      setIsSubmittingAction(false);
+    }
+  };
 
   return (
     <div className="sup-page">
@@ -357,19 +554,32 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
         <div>
           <h1 className="sup-title">Руководители и студенты</h1>
           <p className="sup-subtitle">
-            Назначение научных руководителей и контроль этапов ВКР
+            Нагрузка научных руководителей, лимиты, закрепления и этапы ВКР
           </p>
         </div>
 
         <button
           type="button"
           className="sup-assign-btn"
-          onClick={() => setAssignModalOpen(true)}
+          onClick={() => openAssignModal()}
         >
           <Link2 size={16} />
-          <span>Назначить руководителя</span>
+          <span>Назначить на тему</span>
         </button>
       </div>
+
+      {loadError && (
+        <div className="sup-error-banner" role="alert">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            className="sup-retry-btn"
+            onClick={() => void handleRetry()}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
 
       <div className="sup-segmented" role="tablist" aria-label="Раздел">
         <button
@@ -381,7 +591,7 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
           }`}
           onClick={() => setActiveSegment('supervisors')}
         >
-          Руководители
+          Руководители · {supervisors.length}
         </button>
         <button
           type="button"
@@ -392,11 +602,145 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
           }`}
           onClick={() => setActiveSegment('students')}
         >
-          Студенты · {totalStudentsCount}
+          Студенты · {mergedStudents.length}
         </button>
       </div>
 
-      {activeSegment === 'students' ? (
+      {activeSegment === 'supervisors' ? (
+        <div className="sup-table-wrap">
+          <table className="sup-table">
+            <thead>
+              <tr>
+                <th>НАУЧНЫЙ РУКОВОДИТЕЛЬ</th>
+                <th>КАФЕДРА</th>
+                <th>НАГРУЗКА (АКТ. / ЛИМИТ)</th>
+                <th>ПЛАНОВАЯ</th>
+                <th>СТАТУС</th>
+                <th>ДЕЙСТВИЯ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="sup-empty-cell">
+                    Загрузка руководителей...
+                  </td>
+                </tr>
+              ) : supervisors.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="sup-empty-cell">
+                    Руководители кафедры не найдены
+                  </td>
+                </tr>
+              ) : (
+                supervisors.map((supervisor) => {
+                  const isExpanded = Boolean(expandedSupervisors[supervisor.id]);
+                  return (
+                    <React.Fragment key={supervisor.id}>
+                      <tr className="sup-row">
+                        <td className="sup-student-cell">
+                          <div>{supervisor.name}</div>
+                          {supervisor.email && (
+                            <div className="sup-sub-email">{supervisor.email}</div>
+                          )}
+                        </td>
+                        <td>{supervisor.degree}</td>
+                        <td>
+                          <strong>
+                            {supervisor.loadCurrent} / {supervisor.loadMax}
+                          </strong>
+                          <span className="sup-sub-note">
+                            {' '}
+                            (свободно: {supervisor.availablePlaces})
+                          </span>
+                        </td>
+                        <td>
+                          <span>{supervisor.plannedLoad}</span>
+                          {supervisor.plannedOverLimit && (
+                            <span className="sup-badge sup-badge--rework sup-badge--inline">
+                              Превышает лимит
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`sup-badge ${
+                              supervisor.loadCurrent >= supervisor.loadMax
+                                ? 'sup-badge--rework'
+                                : 'sup-badge--approved'
+                            }`}
+                          >
+                            <span className="sup-badge-dot" />
+                            <span>{supervisor.statusText}</span>
+                          </span>
+                        </td>
+                        <td>
+                          <div className="sup-row-actions">
+                            <button
+                              type="button"
+                              className="sup-action-btn"
+                              onClick={() => openLimitModal(supervisor)}
+                            >
+                              <Edit3 size={14} />
+                              <span>Лимит</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="sup-action-btn"
+                              onClick={() => toggleSupervisorExpand(supervisor.id)}
+                            >
+                              <span>
+                                Студенты ({supervisor.students.length})
+                              </span>
+                              {isExpanded ? (
+                                <ChevronUp size={14} />
+                              ) : (
+                                <ChevronDown size={14} />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="sup-expanded-row">
+                          <td colSpan={6}>
+                            {supervisor.students.length === 0 ? (
+                              <div className="sup-expanded-empty">
+                                Активных закреплённых студентов нет
+                              </div>
+                            ) : (
+                              <div className="sup-nested-list">
+                                {supervisor.students.map((st) => (
+                                  <div
+                                    key={st.id}
+                                    className="sup-nested-student"
+                                    onClick={() => handleOpenStudentDrawer(st.id)}
+                                  >
+                                    <div>
+                                      <strong>{st.name}</strong> · {st.group}
+                                      <div className="sup-nested-topic">
+                                        {st.topic}
+                                      </div>
+                                    </div>
+                                    <div className="sup-nested-meta">
+                                      <span>{st.stage}</span>
+                                      <strong>{Math.round(st.progress)}%</strong>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
         <>
           <div className="sup-filters-bar">
             <div className="sup-search-box">
@@ -404,9 +748,12 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
               <input
                 type="text"
                 className="sup-search-input"
-                placeholder="Например, Иванова А. И."
+                placeholder="Поиск по студенту, группе, руководителю или теме"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
               />
             </div>
 
@@ -414,7 +761,10 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
               aria-label="Группа"
               className="sup-select"
               value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
+              onChange={(e) => {
+                setGroupFilter(e.target.value);
+                setCurrentPage(1);
+              }}
             >
               <option value="all">Группа: все</option>
               {groups.map((grp) => (
@@ -425,26 +775,26 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
             </select>
 
             <select
-              aria-label="Направление"
+              aria-label="Статус закрепления"
               className="sup-select"
-              value={directionFilter}
-              onChange={(e) => setDirectionFilter(e.target.value)}
+              value={assignmentFilter}
+              onChange={(e) => {
+                setAssignmentFilter(
+                  e.target.value as 'all' | 'assigned' | 'unassigned',
+                );
+                setCurrentPage(1);
+              }}
             >
-              <option value="all">Направление: все</option>
-              {directions.map((dir) => (
-                <option key={dir} value={dir}>
-                  Направление: {dir}
-                </option>
-              ))}
+              <option value="all">Закрепление: все</option>
+              <option value="assigned">Закреплены за темой</option>
+              <option value="unassigned">Без закреплённой темы</option>
             </select>
 
             <select
               aria-label="Сортировка"
               className="sup-select"
               value={sortOrder}
-              onChange={(e) =>
-                setSortOrder(e.target.value as 'asc' | 'desc')
-              }
+              onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}
             >
               <option value="asc">Сортировка: от А до Я</option>
               <option value="desc">Сортировка: от Я до А</option>
@@ -464,39 +814,44 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
             <table className="sup-table">
               <thead>
                 <tr>
-                  <th>ФИО СТУДЕНТА ⇅</th>
-                  <th>ГРУППА ⇅</th>
-                  <th>НАПРАВЛЕНИЕ</th>
-                  <th>ТЕМА ВКР ⇅</th>
+                  <th>ФИО СТУДЕНТА</th>
+                  <th>ГРУППА</th>
+                  <th>ТЕМА ВКР</th>
                   <th>РУКОВОДИТЕЛЬ</th>
-                  <th>ЭТАП ВКР</th>
+                  <th>ЭТАП И ПРОГРЕСС</th>
                   <th>СТАТУС</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.length === 0 ? (
+                {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="sup-empty-cell">
-                      Студенты по заданным фильтрам не найдены
+                    <td colSpan={6} className="sup-empty-cell">
+                      Загрузка студентов...
+                    </td>
+                  </tr>
+                ) : paginatedStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="sup-empty-cell">
+                      {mergedStudents.length === 0
+                        ? 'Студенты кафедры не найдены'
+                        : 'Студенты по заданным фильтрам не найдены'}
                     </td>
                   </tr>
                 ) : (
-                  filteredStudents.map((row) => {
-                    const isSelected = selectedStudentId === row.id;
-                    const isExpanded = !!expandedTopics[row.id];
-                    const badge = STATUS_BADGE_MAP[row.status];
+                  paginatedStudents.map((row) => {
+                    const isSelected = selectedStudentId === row.studentId;
+                    const isExpanded = Boolean(expandedTopics[row.studentId]);
 
                     return (
                       <tr
-                        key={row.id}
+                        key={row.studentId}
                         className={`sup-row ${
                           isSelected ? 'sup-row--selected' : ''
                         }`}
-                        onClick={() => setSelectedStudentId(row.id)}
+                        onClick={() => handleOpenStudentDrawer(row.studentId)}
                       >
                         <td className="sup-student-cell">{row.shortName}</td>
                         <td>{row.group}</td>
-                        <td>{row.directionCode}</td>
                         <td className="sup-topic-cell">
                           {row.topicTitle ? (
                             <>
@@ -509,23 +864,27 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
                               >
                                 {row.topicTitle}
                               </div>
-                              <button
-                                type="button"
-                                className="sup-expand-btn"
-                                onClick={(e) => toggleTopicExpand(e, row.id)}
-                              >
-                                <span>
-                                  {isExpanded ? 'Свернуть' : 'Развернуть'}
-                                </span>
-                                {isExpanded ? (
-                                  <ChevronUp size={13} />
-                                ) : (
-                                  <ChevronDown size={13} />
-                                )}
-                              </button>
+                              {row.topicTitle.length > 56 && (
+                                <button
+                                  type="button"
+                                  className="sup-expand-btn"
+                                  onClick={(e) =>
+                                    toggleTopicExpand(e, row.studentId)
+                                  }
+                                >
+                                  <span>
+                                    {isExpanded ? 'Свернуть' : 'Развернуть'}
+                                  </span>
+                                  {isExpanded ? (
+                                    <ChevronUp size={13} />
+                                  ) : (
+                                    <ChevronDown size={13} />
+                                  )}
+                                </button>
+                              )}
                             </>
                           ) : (
-                            <span className="sup-dash">——</span>
+                            <span className="sup-dash">—</span>
                           )}
                         </td>
                         <td>
@@ -535,26 +894,39 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
                               className="sup-link-btn"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedStudentId(row.id);
+                                handleOpenStudentDrawer(row.studentId);
                               }}
                             >
                               {row.supervisorShort}
                             </button>
                           ) : (
-                            <span className="sup-dash">——</span>
+                            <span className="sup-dash">—</span>
                           )}
                         </td>
                         <td>
                           {row.stageLabel ? (
-                            row.stageLabel
+                            <span>
+                              {row.stageLabel} ·{' '}
+                              <strong>
+                                {Math.round(row.progressPercent ?? 0)}%
+                              </strong>
+                            </span>
                           ) : (
-                            <span className="sup-dash">——</span>
+                            <span className="sup-dash">—</span>
                           )}
                         </td>
                         <td>
-                          <span className={`sup-badge ${badge.className}`}>
+                          <span
+                            className={`sup-badge ${
+                              row.isAssigned
+                                ? 'sup-badge--approved'
+                                : 'sup-badge--nodata'
+                            }`}
+                          >
                             <span className="sup-badge-dot" />
-                            <span>{badge.label}</span>
+                            <span>
+                              {row.isAssigned ? 'Тема закреплена' : 'Без темы'}
+                            </span>
                           </span>
                         </td>
                       </tr>
@@ -565,88 +937,60 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
             </table>
           </div>
 
-          <div className="sup-pagination-bar">
-            <span className="sup-pagination-info">
-              Показано {filteredStudents.length} из {totalStudentsCount} студентов
-            </span>
+          {filteredStudents.length > 0 && (
+            <div className="sup-pagination-bar">
+              <span className="sup-pagination-info">
+                Показано {paginatedStudents.length} из {filteredStudents.length}{' '}
+                студентов
+              </span>
 
-            <nav className="sup-pagination" aria-label="Пагинация">
-              <button
-                type="button"
-                className="sup-page-btn"
-                aria-label="Предыдущая страница"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              >
-                <ChevronLeft size={15} />
-              </button>
-
-              {pageNumbers.map((num, idx) =>
-                num === '...' ? (
-                  <span key={`dots-${idx}`} className="sup-page-dots">
-                    ...
-                  </span>
-                ) : (
+              {totalPages > 1 && (
+                <nav className="sup-pagination" aria-label="Пагинация">
                   <button
-                    key={num}
                     type="button"
-                    className={`sup-page-btn ${
-                      currentPage === num ? 'sup-page-btn--active' : ''
-                    }`}
-                    onClick={() => setCurrentPage(num)}
+                    className="sup-page-btn"
+                    aria-label="Предыдущая страница"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   >
-                    {num}
+                    <ChevronLeft size={15} />
                   </button>
-                ),
-              )}
 
-              <button
-                type="button"
-                className="sup-page-btn"
-                aria-label="Следующая страница"
-                onClick={() => setCurrentPage((p) => Math.min(100, p + 1))}
-              >
-                <ChevronRight size={15} />
-              </button>
-            </nav>
-          </div>
-        </>
-      ) : (
-        <div className="sup-table-wrap">
-          <table className="sup-table">
-            <thead>
-              <tr>
-                <th>НАУЧНЫЙ РУКОВОДИТЕЛЬ</th>
-                <th>КАФЕДРА</th>
-                <th>НАГРУЗКА</th>
-                <th>СТАТУС</th>
-              </tr>
-            </thead>
-            <tbody>
-              {supervisorsLoading ? (
-                <tr>
-                  <td colSpan={4} className="sup-empty-cell">Загрузка руководителей...</td>
-                </tr>
-              ) : supervisorsError ? (
-                <tr>
-                  <td colSpan={4} className="sup-empty-cell">{supervisorsError}</td>
-                </tr>
-              ) : supervisors.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="sup-empty-cell">Руководители не найдены</td>
-                </tr>
-              ) : (
-                supervisors.map((supervisor) => (
-                  <tr key={supervisor.id} className="sup-row">
-                    <td className="sup-student-cell">{supervisor.name}</td>
-                    <td>{supervisor.degree}</td>
-                    <td>{supervisor.loadCurrent} / {supervisor.loadMax}</td>
-                    <td>{supervisor.statusText}</td>
-                  </tr>
-                ))
+                  {pageTokens.map((token, idx) =>
+                    typeof token === 'number' ? (
+                      <button
+                        key={token}
+                        type="button"
+                        className={`sup-page-btn ${
+                          safePage === token ? 'sup-page-btn--active' : ''
+                        }`}
+                        onClick={() => setCurrentPage(token)}
+                      >
+                        {token}
+                      </button>
+                    ) : (
+                      <span key={`${token}-${idx}`} className="sup-page-dots">
+                        ...
+                      </span>
+                    ),
+                  )}
+
+                  <button
+                    type="button"
+                    className="sup-page-btn"
+                    aria-label="Следующая страница"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </nav>
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          )}
+        </>
       )}
 
       {selectedStudent && (
@@ -688,22 +1032,30 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
                     </dd>
                   </div>
                   <div className="sup-drawer-row">
-                    <dt>Направление</dt>
+                    <dt>Кафедра</dt>
                     <dd className="sup-drawer-val-bold">
-                      {selectedStudent.directionFull}
+                      {selectedStudent.departmentName}
                     </dd>
                   </div>
-                  <div className="sup-drawer-row">
-                    <dt>Email</dt>
-                    <dd>
-                      <a
-                        href={`mailto:${selectedStudent.email}`}
-                        className="sup-drawer-email"
-                      >
-                        {selectedStudent.email}
-                      </a>
-                    </dd>
-                  </div>
+                  {selectedStudent.recordBookNumber && (
+                    <div className="sup-drawer-row">
+                      <dt>Зачётная книжка</dt>
+                      <dd>{selectedStudent.recordBookNumber}</dd>
+                    </div>
+                  )}
+                  {selectedStudent.email && (
+                    <div className="sup-drawer-row">
+                      <dt>Email</dt>
+                      <dd>
+                        <a
+                          href={`mailto:${selectedStudent.email}`}
+                          className="sup-drawer-email"
+                        >
+                          {selectedStudent.email}
+                        </a>
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </section>
 
@@ -722,72 +1074,116 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
                 <div className="sup-drawer-topic-box">
                   <div className="sup-drawer-muted">Тема ВКР</div>
                   <div className="sup-drawer-topic-title">
-                    {selectedStudent.topicTitle || 'Тема ещё не выбрана'}
+                    {selectedStudent.topicTitle || 'Тема ещё не закреплена'}
                   </div>
                 </div>
+
+                {selectedStudent.isAssigned && (
+                  <div className="sup-drawer-subblock">
+                    <div className="sup-drawer-muted">Текущий этап и прогресс</div>
+                    <div className="sup-drawer-val-bold">
+                      {selectedStudent.stageLabel || '—'} ·{' '}
+                      {Math.round(selectedStudent.progressPercent ?? 0)}%
+                    </div>
+                  </div>
+                )}
               </section>
 
               <section className="sup-drawer-section sup-drawer-section--bordered">
-                <h3 className="sup-drawer-section-title">ЭТАПЫ ВКР</h3>
+                <h3 className="sup-drawer-section-title">ИСТОРИЯ ПРОГРЕССА</h3>
 
-                <div className="sup-legend">
-                  <span className="sup-legend-item">
-                    <span className="sup-dot sup-dot--done" />
-                    <span>Завершён</span>
-                  </span>
-                  <span className="sup-legend-item">
-                    <span className="sup-dot sup-dot--on_track" />
-                    <span>Текущий · в срок</span>
-                  </span>
-                  <span className="sup-legend-item">
-                    <span className="sup-dot sup-dot--overdue" />
-                    <span>Текущий · просрочен</span>
-                  </span>
-                  <span className="sup-legend-item">
-                    <span className="sup-dot sup-dot--upcoming" />
-                    <span>Ожидает</span>
-                  </span>
-                </div>
-
-                <ol className="sup-stages-list">
-                  {selectedStudent.stages.map((st, index) => {
-                    const isLast = index === selectedStudent.stages.length - 1;
-                    return (
-                      <li
-                        key={st.id}
-                        className={`sup-stage-item ${
-                          isLast ? 'sup-stage-item--last' : ''
-                        }`}
-                      >
-                        <span
-                          className={`sup-stage-marker sup-stage-marker--${st.state}`}
-                        />
-                        <div className="sup-stage-body">
-                          <div className="sup-stage-title-row">
-                            <span
-                              className={`sup-stage-title ${
-                                st.state === 'upcoming'
-                                  ? 'sup-stage-title--upcoming'
-                                  : ''
-                              }`}
-                            >
-                              {st.title}
-                            </span>
-                            {st.badgeText && (
-                              <span className="sup-ontrack-tag">
-                                {st.badgeText}
+                {!selectedStudent.isAssigned ? (
+                  <p className="sup-drawer-muted">
+                    У студента нет активного закрепления темы.
+                  </p>
+                ) : !selectedStudent.assignmentId ? (
+                  <p className="sup-drawer-muted">
+                    Активный этап: {selectedStudent.stageLabel || '—'} (
+                    {Math.round(selectedStudent.progressPercent ?? 0)}%).
+                    Детальный журнал изменений доступен для закреплений с
+                    идентификатором назначения.
+                  </p>
+                ) : historyLoading ? (
+                  <p className="sup-drawer-muted">Загрузка истории прогресса...</p>
+                ) : historyError ? (
+                  <div className="sup-inline-error" role="alert">
+                    {historyError}
+                  </div>
+                ) : progressHistory.length === 0 ? (
+                  <p className="sup-drawer-muted">
+                    Записей в журнале изменений прогресса пока нет.
+                  </p>
+                ) : (
+                  <ol className="sup-stages-list">
+                    {progressHistory.map((entry, index) => {
+                      const isLast = index === progressHistory.length - 1;
+                      return (
+                        <li
+                          key={`${entry.changed_at}-${index}`}
+                          className={`sup-stage-item ${
+                            isLast ? 'sup-stage-item--last' : ''
+                          }`}
+                        >
+                          <span className="sup-stage-marker sup-stage-marker--done" />
+                          <div className="sup-stage-body">
+                            <div className="sup-stage-title-row">
+                              <span className="sup-stage-title">
+                                {getStageLabelRu(entry.current_stage)} ·{' '}
+                                {entry.progress_percent}%
                               </span>
-                            )}
+                            </div>
+                            <div className="sup-stage-date">
+                              {formatDateTimeRu(entry.changed_at)}
+                              {entry.comment ? ` · ${entry.comment}` : ''}
+                            </div>
                           </div>
-                          <div className="sup-stage-date">
-                            {st.dateOrDeadline}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
               </section>
+
+              {selectedStudent.isAssigned && selectedStudent.assignmentId && (
+                <section className="sup-drawer-section sup-drawer-section--bordered">
+                  <h3 className="sup-drawer-section-title">
+                    УПРАВЛЕНИЕ ЗАКРЕПЛЕНИЕМ
+                  </h3>
+                  <textarea
+                    rows={3}
+                    className="sup-modal-textarea"
+                    placeholder="Обязательный комментарий к отзыву допуска или отмене закрепления..."
+                    value={actionComment}
+                    onChange={(e) => setActionComment(e.target.value)}
+                  />
+                  {actionError && (
+                    <div className="sup-inline-error" role="alert">
+                      {actionError}
+                    </div>
+                  )}
+                  {actionSuccess && (
+                    <div className="sup-inline-success">{actionSuccess}</div>
+                  )}
+                  <div className="sup-drawer-action-row">
+                    <button
+                      type="button"
+                      className="sup-action-btn"
+                      disabled={isSubmittingAction}
+                      onClick={() => void handleAssignmentAction('revoke')}
+                    >
+                      Отозвать допуск
+                    </button>
+                    <button
+                      type="button"
+                      className="sup-danger-btn"
+                      disabled={isSubmittingAction}
+                      onClick={() => void handleAssignmentAction('cancel')}
+                    >
+                      Отменить закрепление
+                    </button>
+                  </div>
+                </section>
+              )}
             </div>
 
             <div className="sup-drawer-footer">
@@ -798,18 +1194,82 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
               >
                 Закрыть
               </button>
-              <button
-                type="button"
-                className="sup-drawer-reassign-btn"
-                onClick={() => {
-                  setSelectedStudentId(null);
-                  setAssignModalOpen(true);
-                }}
-              >
-                Изменить назначение
-              </button>
+              {!selectedStudent.isAssigned && (
+                <button
+                  type="button"
+                  className="sup-drawer-reassign-btn"
+                  onClick={() => {
+                    const id = selectedStudent.studentId;
+                    setSelectedStudentId(null);
+                    openAssignModal(id);
+                  }}
+                >
+                  Назначить на свободную тему
+                </button>
+              )}
             </div>
           </aside>
+        </div>
+      )}
+
+      {editingSupervisor && (
+        <div
+          className="sup-modal-backdrop"
+          onClick={() => setEditingSupervisor(null)}
+        >
+          <form
+            className="sup-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveLimit}
+          >
+            <div className="sup-modal-head">
+              <h2 className="sup-modal-title">Изменение лимита нагрузки</h2>
+              <button
+                type="button"
+                className="sup-drawer-close"
+                aria-label="Закрыть"
+                onClick={() => setEditingSupervisor(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="sup-modal-text">
+              {editingSupervisor.name} · текущая активная нагрузка:{' '}
+              <strong>{editingSupervisor.loadCurrent}</strong>
+            </p>
+            <label className="sup-modal-field">
+              <span>Максимальное число студентов</span>
+              <input
+                type="number"
+                min={1}
+                className="sup-modal-input"
+                value={limitInput}
+                onChange={(e) => setLimitInput(e.target.value)}
+              />
+            </label>
+            {limitError && (
+              <div className="sup-inline-error" role="alert">
+                {limitError}
+              </div>
+            )}
+            <div className="sup-modal-actions">
+              <button
+                type="button"
+                className="sup-drawer-close-btn"
+                disabled={isSavingLimit}
+                onClick={() => setEditingSupervisor(null)}
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="sup-drawer-reassign-btn"
+                disabled={isSavingLimit}
+              >
+                {isSavingLimit ? 'Сохранение...' : 'Сохранить'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -818,9 +1278,13 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
           className="sup-modal-backdrop"
           onClick={() => setAssignModalOpen(false)}
         >
-          <div className="sup-modal" onClick={(e) => e.stopPropagation()}>
+          <form
+            className="sup-modal sup-modal--wide"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSubmitManualAssignment}
+          >
             <div className="sup-modal-head">
-              <h2 className="sup-modal-title">Назначение научного руководителя</h2>
+              <h2 className="sup-modal-title">Ручное назначение на тему</h2>
               <button
                 type="button"
                 className="sup-drawer-close"
@@ -831,18 +1295,91 @@ export const ZavkaSupervisorsPage: React.FC<ZavkaSupervisorsPageProps> = ({
               </button>
             </div>
             <p className="sup-modal-text">
-              Выберите студента и руководителя для закрепления темы ВКР.
+              Выберите студента кафедры и свободную опубликованную тему ВКР.
             </p>
+
+            <label className="sup-modal-field">
+              <span>Студент *</span>
+              <select
+                className="sup-modal-input"
+                value={assignStudentId}
+                onChange={(e) => setAssignStudentId(e.target.value)}
+              >
+                <option value="">Выберите студента...</option>
+                {mergedStudents.map((st) => (
+                  <option key={st.studentId} value={st.studentId}>
+                    {st.fullName} ({st.group})
+                    {st.isAssigned ? ' — уже закреплён' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="sup-modal-field">
+              <span>Свободная опубликованная тема *</span>
+              <select
+                className="sup-modal-input"
+                value={assignTopicId}
+                onChange={(e) => setAssignTopicId(e.target.value)}
+              >
+                <option value="">Выберите тему...</option>
+                {openTopicsForAssignment.map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.title} —{' '}
+                    {supervisorNameById.get(topic.supervisor_id) ??
+                      `Руководитель #${topic.supervisor_id}`}{' '}
+                    (мест: {topic.available_places}/{topic.max_students})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="sup-modal-field">
+              <span>Комментарий / основание назначения *</span>
+              <textarea
+                rows={3}
+                className="sup-modal-textarea"
+                placeholder="Например, распределение решением заведующего кафедрой"
+                value={assignComment}
+                onChange={(e) => setAssignComment(e.target.value)}
+              />
+            </label>
+
+            <label className="sup-modal-checkbox">
+              <input
+                type="checkbox"
+                checked={assignIncreaseLimit}
+                onChange={(e) => setAssignIncreaseLimit(e.target.checked)}
+              />
+              <span>
+                Повысить лимит научного руководителя при необходимости
+              </span>
+            </label>
+
+            {assignError && (
+              <div className="sup-inline-error" role="alert">
+                {assignError}
+              </div>
+            )}
+
             <div className="sup-modal-actions">
               <button
                 type="button"
                 className="sup-drawer-close-btn"
+                disabled={isSubmittingAssign}
                 onClick={() => setAssignModalOpen(false)}
               >
-                Закрыть
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="sup-drawer-reassign-btn"
+                disabled={isSubmittingAssign}
+              >
+                {isSubmittingAssign ? 'Назначение...' : 'Назначить'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

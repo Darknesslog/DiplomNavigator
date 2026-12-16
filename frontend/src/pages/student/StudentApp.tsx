@@ -21,9 +21,19 @@ export function StudentApp({ page, navigate, appearance, onAppearance, onLogout 
 }) {
     const [data, setData] = useState<StudentData | null>(null);
     const [error, setError] = useState('');
-    useEffect(() => { let active = true; fetchStudent().then(v => { if (active)
-        setData(v); }).catch(() => { if (active)
-        setError('Не удалось загрузить данные'); }); return () => { active = false; }; }, []);
+    const workPage = page === 'my-work' || page === 'stages' ? page : null;
+    useEffect(() => {
+        let active = true;
+        fetchStudent().then(value => {
+            if (active) {
+                setData(value);
+                setError('');
+            }
+        }).catch(() => {
+            if (active) setError('Не удалось загрузить данные');
+        });
+        return () => { active = false; };
+    }, [workPage]);
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [notificationsLoading, setNotificationsLoading] = useState(true);
     const [notificationError, setNotificationError] = useState('');
