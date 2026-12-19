@@ -1,0 +1,208 @@
+name: Pilot CD
+
+on:
+  push:
+    branches:
+      - "fullstack/frontend-backend-integration"
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "alembic.ini"
+      - ".github/workflows/cd.yml"
+  pull_request:
+    branches:
+      - "fullstack/frontend-backend-integration"
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "build-only publishes artifacts; build-and-deploy also runs SSH deploy (requires DEPLOY_ENABLED=true)"
+        required: true
+        type: choice
+        options:
+          - build-only
+          - build-and-deploy
+        default: build-only
+      api_base_url:
+        description: "Optional VITE_API_BASE_URL override for frontend build"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-backend-image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image reference and tags
+        id: meta
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          COMMIT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          OWNER_LOWER="$(printf '%s' "${REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_NAME="ghcr.io/${OWNER_LOWER}/diplomnavigator-backend"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          IMAGE_TAG="sha-${SHORT_SHA}"
+          IMAGE_REF="${IMAGE_NAME}:${IMAGE_TAG}"
+          {
+            echo "image_name=${IMAGE_NAME}"
+            echo "image_tag=${IMAGE_TAG}"
+            echo "image_ref=${IMAGE_REF}"
+            echo "tags<<EOF"
+            echo "${IMAGE_REF}"
+            if [ "${EVENT_NAME}" != "pull_request" ]; then
+              echo "${IMAGE_NAME}:pilot-latest"
+            fi
+            echo "EOF"
+          } >> "${GITHUB_OUTPUT}"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and optionally push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  build-frontend-artifact:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Build frontend static bundle
+        env:
+          INPUT_API_BASE_URL: ${{ inputs.api_base_url }}
+          VAR_API_BASE_URL: ${{ vars.PILOT_API_BASE_URL }}
+          VITE_STAND_ENABLED: "false"
+        run: |
+          API_URL="${INPUT_API_BASE_URL:-${VAR_API_BASE_URL}}"
+          if [ -z "${API_URL}" ]; then
+            echo "::warning::PILOT_API_BASE_URL is not set; bundle falls back to client default (http://127.0.0.1:8000)."
+          fi
+          VITE_API_BASE_URL="${API_URL}" npm run build
+
+      - name: Upload frontend dist artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diplomnavigator-frontend-dist-${{ github.sha }}
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy-pilot:
+    runs-on: ubuntu-latest
+    needs: [build-backend-image, build-frontend-artifact]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'build-and-deploy' &&
+      vars.DEPLOY_ENABLED == 'true'
+    environment: pilot
+    steps:
+      - name: Validate deployment configuration
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_HEALTH_URL: ${{ vars.DEPLOY_HEALTH_URL }}
+          DEPLOY_COMPOSE_FILE: ${{ vars.DEPLOY_COMPOSE_FILE }}
+        run: |
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS DEPLOY_PATH DEPLOY_HEALTH_URL DEPLOY_COMPOSE_FILE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required pilot deployment setting: ${name}"
+              exit 1
+            fi
+          done
+
+      - name: Deploy backend image via SSH and run migrations
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_COMPOSE_FILE: ${{ vars.DEPLOY_COMPOSE_FILE }}
+          DEPLOY_HEALTH_URL: ${{ vars.DEPLOY_HEALTH_URL }}
+          IMAGE_REF: ${{ needs.build-backend-image.outputs.image_ref }}
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+          KEY_FILE="${TMP_DIR}/id_deploy"
+          KNOWN_HOSTS_FILE="${TMP_DIR}/known_hosts"
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > "${KEY_FILE}"
+          printf '%s\n' "${DEPLOY_KNOWN_HOSTS}" > "${KNOWN_HOSTS_FILE}"
+          chmod 600 "${KEY_FILE}" "${KNOWN_HOSTS_FILE}"
+
+          ssh -i "${KEY_FILE}" \
+            -p "${DEPLOY_PORT}" \
+            -o UserKnownHostsFile="${KNOWN_HOSTS_FILE}" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "set -euo pipefail; cd '${DEPLOY_PATH}'; BACKEND_IMAGE='${IMAGE_REF}' docker compose -f '${DEPLOY_COMPOSE_FILE}' pull app; BACKEND_IMAGE='${IMAGE_REF}' docker compose -f '${DEPLOY_COMPOSE_FILE}' up -d --no-build app; docker compose -f '${DEPLOY_COMPOSE_FILE}' exec -T app alembic upgrade head"
+
+          for i in $(seq 1 20); do
+            if curl -fsS --max-time 5 "${DEPLOY_HEALTH_URL}" >/dev/null 2>&1; then
+              echo "Pilot health check passed: ${DEPLOY_HEALTH_URL}"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Pilot health check failed: ${DEPLOY_HEALTH_URL}"
+          exit 1
